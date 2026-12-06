@@ -104,3 +104,38 @@ def test_construccion_paletas(tmp_path):
     _, pct = md.mapa_incertidumbre(m, h["imagen"])
     assert 0 <= pct < 20
     assert len(md.filtrar_paleta(pal["sano"], brillo_max=0.0)) == 0
+
+
+def test_proyecto_estructura_y_revision(tmp_path):
+    import zipfile
+    from PIL import Image
+    h = hoja_sintetica(10, semilla=1, tam=900)
+    zpath = tmp_path / "fotos.zip"
+    src = tmp_path / "src"
+    (src / "Mis fotos" / "Lote 1").mkdir(parents=True)
+    (src / "Mis fotos" / "Lote 2").mkdir(parents=True)
+    Image.fromarray(h["imagen"]).save(src / "Mis fotos" / "Lote 1" / "hoja ñ 1.JPG")
+    Image.fromarray(h["imagen"]).save(src / "Mis fotos" / "Lote 2" / "hoja ñ 1.JPG")   # duplicada
+    (src / "Mis fotos" / "Lote 2" / "rota.jpg").write_bytes(b"x")
+    with zipfile.ZipFile(zpath, "w") as z:
+        for f in src.rglob("*"):
+            if f.is_file():
+                z.write(f, f.relative_to(src))
+    R = md.crear_estructura(tmp_path / "proy", verbose=False)
+    for clave in ("revision", "paletas", "severidad", "procesadas", "escala", "validacion", "pliman", "resumen"):
+        assert R[clave].is_dir()
+    assert (R["resultados"] / "LEAME.txt").exists()
+    nombres = sorted(p.name for p in md.extraer_zip(zpath, R["fotos"]))
+    assert nombres == ["Lote 1_hoja ñ 1.JPG", "Lote 2_hoja ñ 1.JPG", "Lote 2_rota.jpg"]
+    cambios = md.corregir_nombres(R["fotos"], aplicar=True, carpeta_registro=R["revision"])
+    assert len(cambios) == 3 and (R["revision"] / "cambios_de_nombre.csv").exists()
+    t = md.revisar_fotos(R["fotos"], R["revision"])
+    assert t["usable"].sum() == 1
+    assert t["problemas"].str.contains("duplicada").sum() == 1
+    assert t["problemas"].str.contains("no se puede abrir").sum() == 1
+    from mildeo.severidad import listar_imagenes
+    assert len(listar_imagenes(R["fotos"], "*.jpg")) == 3        # .jpg sin distinguir mayúsculas
+    md.plantilla_metadatos(R["fotos"], R["metadatos"], fotos=[R["fotos"] / "Lote_1_hoja_n_1.jpg"])
+    assert list(pd.read_csv(R["metadatos"])["imagen"]) == ["Lote_1_hoja_n_1"]
+    R2 = md.crear_estructura(tmp_path / "proy", verbose=False)    # re-ejecutar no borra nada
+    assert len(list(R2["fotos"].iterdir())) == 3

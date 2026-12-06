@@ -4,6 +4,16 @@
 
 El repositorio cubre las dos enfermedades que en español se llaman "mildeo": el **mildeo velloso** (*Pseudoperonospora cubensis*) y el **mildeo polvoso u oídio** (*Podosphaera xanthii*).
 
+### ▶️ Cuaderno único (recomendado)
+
+Todo el trabajo en un solo cuaderno de Colab: paletas → severidad → escala → validación (y comprobación opcional con pliman).
+
+[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/mildeo_pepino_completo.ipynb)  `notebooks/mildeo_pepino_completo.ipynb`
+
+### Cuadernos por etapas (opcional)
+
+Las mismas etapas en cuadernos separados, útiles para clase o para repetir una sola etapa.
+
 | Cuaderno | Abrir |
 |---|---|
 | 00 · Inicio rápido (flujo completo con datos de ejemplo) | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/00_inicio_rapido.ipynb) |
@@ -15,7 +25,7 @@ El repositorio cubre las dos enfermedades que en español se llaman "mildeo": el
 
 > Si hace un *fork* de este repositorio, cambie `ajaramillola1985` por su usuario en los enlaces y en `scripts/construir_cuadernos.py` (sección 2 del manual).
 
-📘 **[Manual de uso](docs/MANUAL_DE_USO.md)** · 📚 **[Revisión de escalas existentes](docs/revision_escalas.md)**
+📘 **[Manual de uso](docs/MANUAL_DE_USO.md)** · 📤 **[Guía para subir sus imágenes](docs/GUIA_SUBIR_IMAGENES.md)** · 📚 **[Revisión de escalas existentes](docs/revision_escalas.md)**
 
 ![Segmentación](docs/img/segmentacion_ejemplo.jpg)
 
@@ -25,7 +35,7 @@ El repositorio cubre las dos enfermedades que en español se llaman "mildeo": el
 
 ## Flujo de trabajo
 
-1. **Fotografiar** 100-150 hojas sobre un fondo azul o negro mate, con luz difusa.
+1. **Fotografiar** 100-150 hojas sobre un fondo azul o negro mate, con luz difusa, y **subirlas** a Google Drive (vea la [guía](docs/GUIA_SUBIR_IMAGENES.md)). La etapa 0 del cuaderno revisa las fotos y crea la carpeta de salidas `resultados/00_…` a `06_…`.
 2. **Paletas de color** de tejido sano, síntoma y fondo. El cuaderno 01 y la sección 5 del manual guían todo el proceso:
    * definir qué es síntoma;
    * elegir fotos de referencia;
@@ -55,6 +65,7 @@ mildeo/               paquete Python
   segmentacion.py     ModeloPaletas (GLM) y ModeloIndices (Otsu)
   severidad.py        medir_severidad / medir_lote
   escala.py           niveles, selección de hojas, dibujo de la escala (sad)
+  proyecto.py         carpeta de salidas, subida y revisión de fotos
   validacion.py       Lin, regresión, ICC, preparación de sesiones
   visualizacion.py    figuras de control y selector interactivo
   sinteticas.py       hojas y evaluadores sintéticos (práctica y pruebas)

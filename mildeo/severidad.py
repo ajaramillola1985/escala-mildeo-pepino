@@ -17,7 +17,7 @@ import pandas as pd
 from PIL import Image, ImageOps
 from scipy import ndimage as ndi
 
-EXTENSIONES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".JPG", ".JPEG", ".PNG", ".TIF", ".TIFF")
+EXTENSIONES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".JPG", ".JPEG", ".PNG", ".TIF", ".TIFF", ".BMP")
 
 
 def leer_imagen(ruta: Union[str, Path], max_lado: Optional[int] = 1600) -> np.ndarray:
@@ -151,9 +151,20 @@ def medir_severidad(
 
 
 def listar_imagenes(carpeta: Union[str, Path], patron: str = "*") -> List[Path]:
-    """Lista las imágenes de una carpeta cuyo nombre coincide con ``patron``."""
-    rutas = [Path(p) for p in glob.glob(str(Path(carpeta) / patron))]
-    return sorted(p for p in rutas if p.suffix in EXTENSIONES)
+    """Lista las imágenes de una carpeta cuyo nombre coincide con ``patron``.
+    La comparación no distingue mayúsculas: ``"*.jpg"`` también encuentra
+    ``.JPG`` y ``.jpeg`` (formatos habituales de cámaras y celulares)."""
+    import fnmatch
+    carpeta = Path(carpeta)
+    if not carpeta.is_dir():
+        return []
+    patrones = {patron.lower()}
+    if patron.lower().endswith(".jpg"):
+        patrones.add(patron.lower()[:-4] + ".jpeg")
+    rutas = [p for p in carpeta.iterdir()
+             if p.is_file() and p.suffix in EXTENSIONES + (".jpeg", ".Jpg")
+             and any(fnmatch.fnmatch(p.name.lower(), pt) for pt in patrones)]
+    return sorted(rutas)
 
 
 def medir_lote(

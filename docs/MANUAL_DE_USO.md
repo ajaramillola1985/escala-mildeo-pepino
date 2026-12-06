@@ -110,7 +110,29 @@ Ejecute siempre primero la celda **⚙️ Configuración**. Esa celda:
 2. instala las dependencias;
 3. importa el paquete `mildeo`.
 
-### 2.3 Orden de los cuadernos
+### 2.3 Cuaderno único y cuadernos por etapas
+
+**Cuaderno único (recomendado): `mildeo_pepino_completo.ipynb`.** Hace todo el trabajo en un solo archivo, con estas etapas:
+
+0. Parámetros del proyecto, en un solo formulario.
+1. Paletas de color (§ 5).
+2. Severidad y control de calidad (§ 6).
+3. Escala diagramática (§ 7).
+4. Validación con evaluadores (§ 8).
+5. Comprobación opcional con pliman (§ 9).
+6. Resumen y descarga.
+
+Cómo se usa:
+
+* Con `MODO_EJEMPLO` activado, todo corre con las hojas sintéticas de ejemplo. Desactívelo e indique `CARPETA_PROYECTO`, una carpeta en Drive que contenga la subcarpeta `fotos/`. Los resultados se guardan en `CARPETA_PROYECTO/resultados/`.
+* Cada etapa tiene una casilla para activarla o saltarla: `CONSTRUIR_PALETAS`, `CONSTRUIR_ESCALA`, `PREPARAR_SESIONES`, `ANALIZAR_VALIDACION` y `COMPROBAR_CON_PLIMAN`. Si ya tiene paletas guardadas, desactive `CONSTRUIR_PALETAS` y se cargarán de `resultados/paletas/`.
+* La validación se hace en dos visitas al cuaderno:
+  1. En la primera ejecución se preparan las sesiones y se generan las plantillas `registro_<sesion>.csv`.
+  2. Después de las sesiones con los evaluadores, llene esas plantillas y vuelva a ejecutar el cuaderno. Las sesiones ya preparadas **no se sobrescriben**.
+* *Entorno de ejecución → Ejecutar todas* funciona de principio a fin.
+
+**Cuadernos por etapas.** Las mismas etapas también están en cuadernos separados:
+
 
 | Cuaderno | Para qué | Tiempo aprox. |
 |---|---|---|
@@ -135,38 +157,42 @@ python scripts/analizar_lote.py --fotos mis_fotos --paletas mis_paletas --salida
 
 ---
 
-## 3. Organización de datos en Google Drive
+## 3. Organización de datos y carpeta de salidas
 
-Estructura sugerida:
+La guía [`GUIA_SUBIR_IMAGENES.md`](GUIA_SUBIR_IMAGENES.md) explica paso a paso cómo subir sus fotos. Cubre tres casos: subirlas a Google Drive desde el navegador, la app de escritorio o el celular; subir un `.zip` directamente a Colab; y usar una carpeta compartida por el docente.
+
+La etapa 0 del cuaderno único crea esta estructura:
 
 ```
 MyDrive/mildeo_pepino/
-├── fotos/                       # originales, sin editar
-│   ├── 2026-03-10_L1_P05_H3.jpg
-│   └── ...
-├── paletas/                     # sano.png, sintoma.png, fondo.png
-├── metadatos.csv                # una fila por foto (ver abajo)
-└── resultados/                  # lo genera el cuaderno
+├── fotos/                       # sus fotos originales (nunca se modifican)
+├── metadatos.csv                # una fila por foto, para completar
+└── resultados/
+    ├── 00_revision_fotos/       # inventario, hoja de contacto, cambios de nombre
+    ├── 01_paletas/
+    ├── 02_severidad/  (procesadas/)
+    ├── 03_escala/
+    ├── 04_validacion/
+    ├── 05_pliman/
+    ├── 06_resumen/              # resumen.txt y resultados_mildeo.zip
+    └── LEAME.txt
 ```
+
+Antes del análisis, la etapa 0 revisa las fotos:
+
+* detecta archivos dañados, duplicados, fotos de baja resolución y nombres con espacios o tildes;
+* convierte las fotos HEIC del iPhone a JPG;
+* muestra una hoja de contacto con todas las fotos.
+
+Fuera del cuaderno se puede hacer lo mismo con `md.crear_estructura(carpeta)` y `md.revisar_fotos(carpeta_fotos)`.
 
 **Nombre de archivo:** use un nombre sin espacios ni tildes que identifique la foto, con la forma `fecha_lote_planta_hoja`, por ejemplo `2026-03-10_L1_P05_H3.jpg`.
 
-**Metadatos mínimos** (`metadatos.csv`): `imagen, fecha, finca, lote, tratamiento, planta, estrato (bajo/medio/alto), edad_hoja, cultivar, enfermedad (velloso/polvoso), observaciones`.
-
-Para cruzar la tabla de severidad con los metadatos:
+**Metadatos** (`metadatos.csv`): `imagen, fecha, finca, lote, tratamiento, planta, estrato (bajo/medio/alto), edad_hoja, cultivar, enfermedad (velloso/polvoso), observaciones`. Para cruzarlos con la severidad:
 
 ```python
-datos = tabla.merge(pd.read_csv("metadatos.csv"), on="imagen")
+datos = tabla_ok.merge(pd.read_csv(R["metadatos"]), on="imagen")
 ```
-
-En el cuaderno, active `USAR_DRIVE` y cambie las carpetas, por ejemplo:
-
-```python
-CARPETA_FOTOS  = "/content/drive/MyDrive/mildeo_pepino/fotos"
-CARPETA_SALIDA = "/content/drive/MyDrive/mildeo_pepino/resultados"
-```
-
-Guardar los resultados en Drive evita perderlos cuando Colab se desconecta.
 
 ---
 
@@ -587,6 +613,12 @@ El script `R/severidad_pliman.R` también se puede ejecutar en RStudio.
 
 ```python
 import mildeo as md
+
+# Proyecto y fotos
+R = md.crear_estructura("carpeta_proyecto")       # fotos/, metadatos.csv, resultados/00_… a 06_…
+md.subir_desde_computador(R["fotos"])             # Colab: fotos sueltas o .zip
+md.revisar_fotos(R["fotos"], R["revision"]); md.corregir_nombres(R["fotos"], aplicar=True)
+md.hoja_de_contacto(fotos); md.plantilla_metadatos(R["fotos"], R["metadatos"])
 
 # Paletas
 md.leer_paleta("sano.png" | ["a.png", "b.png"])

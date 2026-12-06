@@ -17,6 +17,7 @@ construccion_paletas  Agrupamiento de colores, colector de muestras de varias
 segmentacion  Modelos de segmentación: ModeloPaletas y ModeloIndices.
 severidad     medir_severidad() y medir_lote(), equivalentes a measure_disease().
 escala        Selección de hojas y dibujo de la escala diagramática (como sad()).
+proyecto      Carpeta de salidas por etapa, subida y revisión de las fotos.
 validacion    Concordancia de Lin, regresión, confiabilidad entre evaluadores.
 sinteticas    Hojas sintéticas con severidad conocida (para práctica y pruebas).
 """
@@ -32,6 +33,15 @@ from .construccion_paletas import (
     mostrar_paletas,
     diagnostico_paletas,
     mapa_incertidumbre,
+)
+from .proyecto import (
+    crear_estructura,
+    revisar_fotos,
+    corregir_nombres,
+    hoja_de_contacto,
+    plantilla_metadatos,
+    subir_desde_computador,
+    extraer_zip,
 )
 from .segmentacion import ModeloPaletas, ModeloIndices, cargar_modelo
 from .severidad import leer_imagen, medir_severidad, medir_lote, ResultadoSeveridad
@@ -50,4 +60,4 @@ from .validacion import (
     r2_entre_evaluadores,
 )
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
