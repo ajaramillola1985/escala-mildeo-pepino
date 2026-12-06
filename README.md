@@ -6,14 +6,14 @@ El repositorio cubre las dos enfermedades que en español se llaman "mildeo": el
 
 | Cuaderno | Abrir |
 |---|---|
-| 00 · Inicio rápido (flujo completo con datos de ejemplo) | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/TU_USUARIO/escala-mildeo-pepino/blob/main/notebooks/00_inicio_rapido.ipynb) |
-| 01 · Construcción de paletas de color | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/TU_USUARIO/escala-mildeo-pepino/blob/main/notebooks/01_construir_paletas.ipynb) |
-| 02 · Medición de severidad | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/TU_USUARIO/escala-mildeo-pepino/blob/main/notebooks/02_medir_severidad.ipynb) |
-| 03 · Escala diagramática | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/TU_USUARIO/escala-mildeo-pepino/blob/main/notebooks/03_escala_diagramatica.ipynb) |
-| 04 · Validación con evaluadores | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/TU_USUARIO/escala-mildeo-pepino/blob/main/notebooks/04_validacion_escala.ipynb) |
-| 05 · Comprobación con pliman (entorno R) | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/TU_USUARIO/escala-mildeo-pepino/blob/main/notebooks/05_comparacion_pliman_R.ipynb) |
+| 00 · Inicio rápido (flujo completo con datos de ejemplo) | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/00_inicio_rapido.ipynb) |
+| 01 · Construcción de paletas de color | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/01_construir_paletas.ipynb) |
+| 02 · Medición de severidad | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/02_medir_severidad.ipynb) |
+| 03 · Escala diagramática | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/03_escala_diagramatica.ipynb) |
+| 04 · Validación con evaluadores | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/04_validacion_escala.ipynb) |
+| 05 · Comprobación con pliman (entorno R) | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/05_comparacion_pliman_R.ipynb) |
 
-> Antes de usar los enlaces, reemplace `TU_USUARIO` por su usuario de GitHub. Vea la sección 2 del manual.
+> Si hace un *fork* de este repositorio, cambie `ajaramillola1985` por su usuario en los enlaces y en `scripts/construir_cuadernos.py` (sección 2 del manual).
 
 📘 **[Manual de uso](docs/MANUAL_DE_USO.md)** · 📚 **[Revisión de escalas existentes](docs/revision_escalas.md)**
 

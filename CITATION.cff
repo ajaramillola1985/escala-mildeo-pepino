@@ -8,7 +8,7 @@ authors:
   - family-names: "APELLIDO"
     given-names: "NOMBRE"
     affiliation: "UNIVERSIDAD"
-repository-code: "https://github.com/TU_USUARIO/escala-mildeo-pepino"
+repository-code: "https://github.com/ajaramillola1985/escala-mildeo-pepino"
 references:
   - type: article
     title: "Measuring plant disease severity in R: introducing and evaluating the pliman package"

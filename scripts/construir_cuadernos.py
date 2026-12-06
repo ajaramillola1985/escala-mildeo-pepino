@@ -13,7 +13,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 NB = RAIZ / "notebooks"
 NB.mkdir(exist_ok=True)
 
-USUARIO = "TU_USUARIO"  # <- cambie por su usuario u organización de GitHub
+USUARIO = "ajaramillola1985"  # usuario u organización de GitHub dueño del repositorio
 REPO = "escala-mildeo-pepino"
 
 
@@ -32,13 +32,19 @@ def insignia(nombre):
 
 CONFIG = code(f'''
 # @title ⚙️ Configuración (ejecute esta celda primero)
-REPO_URL = "https://github.com/{USUARIO}/{REPO}"  # cambie TU_USUARIO si hizo un fork
+REPO_URL = "https://github.com/{USUARIO}/{REPO}"  # si hizo un fork, cambie el usuario
 
 import os, sys
 EN_COLAB = "google.colab" in sys.modules
 if EN_COLAB:
-    if not os.path.exists("/content/{REPO}"):
+    if not os.path.exists("/content/{REPO}/mildeo"):
+        !rm -rf /content/{REPO}
         !git clone -q {{REPO_URL}} /content/{REPO}
+    if not os.path.exists("/content/{REPO}/mildeo"):
+        raise RuntimeError(
+            f"No se pudo clonar {{REPO_URL}}. Verifique que la dirección sea correcta y que el "
+            "repositorio sea público (GitHub → Settings → General → Danger Zone → Change visibility)."
+        )
     os.chdir("/content/{REPO}")
     %pip install -q -r requirements.txt
 elif os.path.basename(os.getcwd()) == "notebooks":

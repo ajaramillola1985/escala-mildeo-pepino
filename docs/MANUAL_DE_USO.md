@@ -87,15 +87,15 @@ Después se aplica un filtro de mediana, se rellenan los huecos de la hoja y se 
    git add .
    git commit -m "Versión inicial"
    git branch -M main
-   git remote add origin https://github.com/TU_USUARIO/escala-mildeo-pepino.git
+   git remote add origin https://github.com/ajaramillola1985/escala-mildeo-pepino.git
    git push -u origin main
    ```
 
    Si no usa la terminal, también puede arrastrar los archivos en GitHub con *Add file → Upload files*.
-4. **Cambie `TU_USUARIO`** por su usuario de GitHub en estos lugares:
+4. Los enlaces y los cuadernos ya apuntan a `ajaramillola1985/escala-mildeo-pepino`. **Si otra persona hace un *fork***, debe cambiar ese usuario por el suyo en:
    * `README.md`;
-   * `scripts/construir_cuadernos.py` (variable `USUARIO`), y luego ejecute `python scripts/construir_cuadernos.py`;
-   * o, si prefiere, directamente en la celda de configuración de cada cuaderno (variable `REPO_URL`).
+   * `scripts/construir_cuadernos.py` (variable `USUARIO`), y luego ejecutar `python scripts/construir_cuadernos.py`;
+   * o directamente en la celda de configuración de cada cuaderno (variable `REPO_URL`).
 
    Si el repositorio es **privado**, Colab no podrá clonarlo sin credenciales. Para uso docente se recomienda hacerlo público.
 
@@ -639,7 +639,7 @@ from mildeo.sinteticas import hoja_sintetica, generar_conjunto, generar_paletas,
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| `git clone` falla en Colab | El repositorio es privado o `TU_USUARIO` no se cambió | Haga público el repositorio o corrija `REPO_URL` |
+| "No se encontró el bloc de notas" (error 404) al abrir desde Colab, o `git clone` falla | El enlace o `REPO_URL` tiene un usuario equivocado, el repositorio es privado o el archivo no está en la rama `main` | Revise que la dirección sea `github.com/ajaramillola1985/escala-mildeo-pepino` (o la de su fork), que el repositorio sea público y que la carpeta `notebooks/` esté subida |
 | `ModuleNotFoundError: mildeo` | No se ejecutó la celda de configuración | Ejecute la primera celda; luego *Entorno de ejecución → Reiniciar* y vuelva a ejecutar |
 | Todo el fondo sale como hoja | No hay paleta de fondo, o el fondo es parecido a la hoja | Agregue la paleta de fondo y use un fondo azul o negro |
 | Borde de la hoja marcado como síntoma | Sombra o halo en el borde | Mejore la luz; agregue píxeles del borde sano a la paleta "sano"; aumente `filtro` |
