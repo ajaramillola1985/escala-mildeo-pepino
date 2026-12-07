@@ -14,7 +14,7 @@
 #
 # Uso:
 #   source("R/escala_tres_clases_pliman.R")
-#   sev <- medir_tres_clases_pliman("fotos", "resultados/01_paletas", patron = "hoja",
+#   sev <- medir_tres_clases_pliman("fotos", "resultados/01_paletas", patron = ".",
 #                                   salida = "resultados/05_pliman")
 #   n9  <- niveles_n(min(sev$sev_total), max(sev$sev_total), 9)
 #   s9  <- seleccionar_por_niveles(sev, n9);  s5 <- subescala(s9)
@@ -26,11 +26,34 @@
 # =============================================================================
 
 # ----------------------------------------------------------------------------
+# 0. Comprobaciones previas
+
+.preparar_pliman <- function(carpeta_fotos, patron) {
+  if (!requireNamespace("pliman", quietly = TRUE)) stop("Instale pliman: install.packages('pliman')")
+  if (!requireNamespace("EBImage", quietly = TRUE)) {
+    stop("pliman necesita EBImage (Bioconductor) para el filtro de mediana:\n",
+         "  install.packages('BiocManager'); BiocManager::install('EBImage')")
+  }
+  if (!dir.exists(carpeta_fotos)) stop("No existe la carpeta de fotos: ", carpeta_fotos)
+  archivos <- list.files(carpeta_fotos, pattern = patron)
+  ext <- tools::file_ext(archivos)
+  validas <- c("png", "jpeg", "jpg", "tiff", "PNG", "JPEG", "JPG", "TIFF")
+  if (!length(archivos)) stop("Ninguna foto de ", carpeta_fotos, " coincide con el patrón '", patron, "'")
+  if (any(!ext %in% validas)) {
+    stop("pliman sólo acepta .jpg, .jpeg, .png y .tiff. Archivos que sobran en la carpeta de fotos: ",
+         paste(head(archivos[!ext %in% validas], 5), collapse = ", "),
+         ". Use un patrón que los excluya (p. ej. 'DSC') o retírelos.")
+  }
+  message(length(archivos), " fotos para pliman en ", carpeta_fotos)
+  invisible(archivos)
+}
+
+# ----------------------------------------------------------------------------
 # 1. Medición en tres clases
 # ----------------------------------------------------------------------------
-medir_tres_clases_pliman <- function(carpeta_fotos, carpeta_paletas, patron = "hoja",
+medir_tres_clases_pliman <- function(carpeta_fotos, carpeta_paletas, patron = ".",
                                      salida = "resultados/05_pliman", filtro = 5) {
-  if (!requireNamespace("pliman", quietly = TRUE)) stop("Instale pliman: install.packages('pliman')")
+  .preparar_pliman(carpeta_fotos, patron)
   dir.create(salida, recursive = TRUE, showWarnings = FALSE)
   pal <- function(nombre) pliman::image_import(file.path(carpeta_paletas, paste0(nombre, ".png")))
   fondo <- pal("fondo")
@@ -39,7 +62,7 @@ medir_tres_clases_pliman <- function(carpeta_fotos, carpeta_paletas, patron = "h
     pliman::measure_disease(
       pattern = patron, dir_original = carpeta_fotos,
       img_healthy = sano, img_symptoms = sintoma, img_background = fondo,
-      filter = filtro, save_image = TRUE,
+      filter = c(filtro, filtro), save_image = TRUE,   # pliman espera dos valores: hoja y lesiones
       dir_processed = file.path(salida, subcarpeta),
       plot = FALSE, verbose = FALSE
     )

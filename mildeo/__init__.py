@@ -45,6 +45,7 @@ from .proyecto import (
     buscar_carpetas_de_fotos,
     copiar_fotos,
 )
+from . import paneles
 from .segmentacion import ModeloPaletas, ModeloIndices, ModeloTresClases, cargar_modelo
 from .severidad import leer_imagen, medir_severidad, medir_lote, ResultadoSeveridad
 from .escala import (
@@ -74,4 +75,4 @@ from .validacion import (
     evaluar_clases,
 )
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"

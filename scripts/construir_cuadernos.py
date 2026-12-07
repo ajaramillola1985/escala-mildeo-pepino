@@ -50,6 +50,7 @@ if EN_COLAB:
 elif os.path.basename(os.getcwd()) == "notebooks":
     os.chdir("..")
 sys.path.insert(0, os.getcwd())
+RAIZ_REPO = os.getcwd()   # carpeta del repositorio (scripts de R incluidos)
 
 import numpy as np, pandas as pd, matplotlib.pyplot as plt
 import mildeo as md
@@ -700,8 +701,9 @@ library(pliman)
 packageVersion("pliman")
 '''),
     code('''
+if (!requireNamespace("EBImage", quietly = TRUE)) { if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager"); BiocManager::install("EBImage", update = FALSE, ask = FALSE) }
 source("R/severidad_pliman.R")
-res <- medir_con_pliman(carpeta_fotos = "datos/ejemplo/fotos",
+res <- medir_con_pliman(carpeta_fotos = "datos/ejemplo/fotos", patron = "hoja",
                         carpeta_paletas = "datos/ejemplo/paletas",
                         carpeta_salida = "resultados/pliman")
 head(res$severity)
@@ -728,7 +730,7 @@ write.csv(d, "resultados/pliman/severidad_pliman.csv", row.names = FALSE)
 # ---------------------------------------------------------------------------
 # Cuaderno único: todo el flujo en un solo archivo
 # ---------------------------------------------------------------------------
-guardar("mildeo_pepino_completo.ipynb", [
+CELDAS_COMPLETO_ANTERIOR = ([   # versión anterior: sólo se reutiliza su etapa 0 en el cuaderno del estudio
     md(f"""
 # Mildeo del pepino: severidad y escala diagramática (cuaderno único)
 {insignia("mildeo_pepino_completo.ipynb")}
@@ -1245,18 +1247,21 @@ puede tardar varios minutos. Si falla, use el cuaderno
 """),
     code('''
 COMPROBAR_CON_PLIMAN = False  # @param {type:"boolean"}
-PATRON_PLIMAN = "hoja"        # @param {type:"string"}
-# @markdown `PATRON_PLIMAN`: parte común del nombre de las fotos (pliman usa este patrón para encontrarlas).
+PATRON_PLIMAN = "."           # @param {type:"string"}
+# @markdown `PATRON_PLIMAN`: "." = todas las fotos de la carpeta. Si hay otros archivos, use la parte común del nombre (p. ej. "DSC").
 if COMPROBAR_CON_PLIMAN:
     try:
         import rpy2.robjects as ro
     except ImportError:
         %pip install -q rpy2
         import rpy2.robjects as ro
-    ro.r('if (!requireNamespace("pliman", quietly = TRUE)) install.packages("pliman", repos = "https://cloud.r-project.org")')
-    ro.r('source("R/severidad_pliman.R")')
-    ro.r(f'res <- medir_con_pliman("{CARPETA_FOTOS}", "{CARPETA_PALETAS}", patron = "{PATRON_PLIMAN}", '
-         f'carpeta_salida = "{CARPETA_PLIMAN}", filtro = {FILTRO})')
+    ro.r('options(repos = "https://cloud.r-project.org")')
+    ro.r('if (!requireNamespace("pliman", quietly = TRUE)) install.packages("pliman")')
+    ro.r('if (!requireNamespace("EBImage", quietly = TRUE)) { if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager"); BiocManager::install("EBImage", update = FALSE, ask = FALSE) }')
+    ro.r(f'setwd("{RAIZ_REPO}")')   # rutas del repositorio en R = las de Python
+    ro.r(f'source("{RAIZ_REPO}/R/severidad_pliman.R")')
+    ro.r(f'res <- medir_con_pliman("{os.path.abspath(CARPETA_FOTOS)}", "{os.path.abspath(CARPETA_PALETAS)}", '
+         f'patron = "{PATRON_PLIMAN}", carpeta_salida = "{os.path.abspath(CARPETA_PLIMAN)}", filtro = {FILTRO})')
     sev_r = pd.read_csv(f"{CARPETA_PLIMAN}/severidad_pliman.csv")
     sev_r["imagen"] = sev_r["img"].astype(str).str.replace(r"\\.[^.]+$", "", regex=True)
     comp_r = tabla_ok.merge(sev_r, on="imagen")
@@ -1312,8 +1317,7 @@ if EN_COLAB and not CARPETA_PROYECTO.startswith("/content/drive"):
 # ---------------------------------------------------------------------------
 # Cuaderno del estudio: tres clases de tejido y escala de 9 vs. 5 clases
 # ---------------------------------------------------------------------------
-_completo = nbf.read(NB / "mildeo_pepino_completo.ipynb", as_version=4)
-ETAPA0 = [nbf.v4.new_code_cell(c.source) for c in _completo.cells
+ETAPA0 = [nbf.v4.new_code_cell(c.source) for c in CELDAS_COMPLETO_ANTERIOR
           if c.cell_type == "code" and c.source.lstrip().startswith(("# @title 🧾 0.1", "# @title 📁 0.2", "# @title 📤 0.3", "# @title 🔎 0.4"))]
 assert len(ETAPA0) == 4
 
@@ -1647,7 +1651,8 @@ También puede correr los scripts en RStudio con las mismas carpetas.
     code('''
 CONSTRUIR_EN_R = False   # @param {type:"boolean"}
 ANALIZAR_EN_R = False    # @param {type:"boolean"}
-PATRON_PLIMAN = "hoja"   # @param {type:"string"}
+PATRON_PLIMAN = "."      # @param {type:"string"}
+# @markdown `PATRON_PLIMAN`: "." = todas las fotos. Si hay otros archivos en la carpeta, use la parte común del nombre (p. ej. "DSC").
 if CONSTRUIR_EN_R or ANALIZAR_EN_R:
     try:
         import rpy2.robjects as ro
@@ -1655,9 +1660,13 @@ if CONSTRUIR_EN_R or ANALIZAR_EN_R:
         %pip install -q rpy2
         import rpy2.robjects as ro
     ro.r('options(repos = "https://cloud.r-project.org")')
+    ro.r(f'setwd("{RAIZ_REPO}")')   # rutas del repositorio en R = las de Python
+    CARPETA_FOTOS, CARPETA_PALETAS, CARPETA_PLIMAN, CARPETA_SEVERIDAD, CARPETA_VALIDACION = (
+        os.path.abspath(c) for c in (CARPETA_FOTOS, CARPETA_PALETAS, CARPETA_PLIMAN, CARPETA_SEVERIDAD, CARPETA_VALIDACION))
 if CONSTRUIR_EN_R:
     ro.r('if (!requireNamespace("pliman", quietly = TRUE)) install.packages("pliman")')
-    ro.r('source("R/escala_tres_clases_pliman.R")')
+    ro.r('if (!requireNamespace("EBImage", quietly = TRUE)) { if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager"); BiocManager::install("EBImage", update = FALSE, ask = FALSE) }')
+    ro.r(f'source("{RAIZ_REPO}/R/escala_tres_clases_pliman.R")')
     ro.r(f'sev <- medir_tres_clases_pliman("{CARPETA_FOTOS}", "{CARPETA_PALETAS}", patron = "{PATRON_PLIMAN}", salida = "{CARPETA_PLIMAN}")')
     ro.r(f'n9 <- niveles_n(min(sev$sev_total[sev$sev_total > 0]), max(sev$sev_total), {len(s9)}); s9 <- seleccionar_por_niveles(sev[sev$sev_total > 0, ], n9); s5 <- subescala(s9)')
     ro.r(f'dibujar_escala_r(s9, "{CARPETA_FOTOS}", "{CARPETA_PLIMAN}/escala_9_clases_R.png")')
@@ -1668,7 +1677,7 @@ if CONSTRUIR_EN_R:
     print("Mismas hojas en la escala de 9 (Python vs R):", s9_r == list(s9["imagen"]), s9_r)
 if ANALIZAR_EN_R and hay_datos:
     ro.r('if (!requireNamespace("lme4", quietly = TRUE)) install.packages("lme4")')
-    ro.r('source("R/analisis_validacion.R")')
+    ro.r(f'source("{RAIZ_REPO}/R/analisis_validacion.R")')
     ro.r(f'res <- analizar_validacion("{CARPETA_VALIDACION}/estimaciones.csv", "{CARPETA_VALIDACION}/reales.csv", "{CARPETA_VALIDACION}/niveles.csv")')
     ro.r(f'write.csv(res$equivalencia, "{CARPETA_PLIMAN}/equivalencia_R.csv", row.names = FALSE)')
     print(pd.read_csv(f"{CARPETA_PLIMAN}/equivalencia_R.csv").round(4))
@@ -1694,5 +1703,375 @@ shutil.move(tmp, zip_base.with_suffix(".zip"))
 if EN_COLAB and not CARPETA_PROYECTO.startswith("/content/drive"):
     from google.colab import files
     files.download(str(zip_base.with_suffix(".zip")))
+'''),
+])
+
+# ---------------------------------------------------------------------------
+# Cuaderno principal (v0.6): 0 configuración → 7 resumen, con paneles
+# ---------------------------------------------------------------------------
+GUIA = f"https://github.com/{USUARIO}/{REPO}/blob/main/docs/GUIA_PASO_A_PASO.md"
+guardar("mildeo_pepino_completo.ipynb", [
+    md(f"""
+# Severidad de enfermedades foliares y escala diagramática a partir de fotos
+{insignia("mildeo_pepino_completo.ipynb")}
+
+Ejemplo: **mildeo del pepino**. Sirve para cualquier cultivo o enfermedad foliar.
+Método de paletas de color de *pliman* (Olivoto et al., 2022), en Python.
+
+| Paso | Qué hace | Dónde queda |
+|---|---|---|
+| **0** | Configuración y parámetros | `resultados/` en su carpeta del proyecto |
+| **1** | Elegir la carpeta de imágenes y verlas todas | `01_imagenes/` |
+| **2** | Elegir la carpeta de paletas y verlas | `02_paletas/` |
+| **3** | Severidad: tabla, gráfico A y gráfico B | `03_severidad/` |
+| **4** | Imágenes procesadas con la paleta | `04_procesadas/` |
+| **5** | Escala diagramática | `05_escala/` |
+| **6** | Comparación con pliman (opcional) | `06_pliman/` |
+| **7** | Resumen y descarga | `07_resumen/` |
+
+**Cómo usarlo:** ejecute las celdas **una por una, de arriba abajo**, con el
+botón ▶ de cada celda. En los pasos 1 y 2 aparece un panel para elegir la
+carpeta. Guía completa: [GUIA_PASO_A_PASO.md]({GUIA}).
+"""),
+
+    # ------------------------------------------------------------------ 0
+    md("# 0. Configuración y parámetros"),
+    code(f'''
+# @title ⚙️ 0. Configuración (instala todo; ejecútela primero)
+REPO_URL = "https://github.com/{USUARIO}/{REPO}"
+
+import os, sys, shutil
+EN_COLAB = "google.colab" in sys.modules
+if EN_COLAB:
+    if not os.path.exists("/content/{REPO}/mildeo"):
+        !rm -rf /content/{REPO}
+        !git clone -q {{REPO_URL}} /content/{REPO}
+    os.chdir("/content/{REPO}")
+    %pip install -q -r requirements.txt
+    try:
+        from google.colab import output, data_table
+        output.enable_custom_widget_manager()
+        data_table.enable_dataframe_formatter()
+    except Exception:
+        pass
+elif os.path.basename(os.getcwd()) == "notebooks":
+    os.chdir("..")
+sys.path.insert(0, os.getcwd())
+RAIZ_REPO = os.getcwd()
+
+import numpy as np, pandas as pd, matplotlib.pyplot as plt
+from pathlib import Path
+import mildeo as md
+import mildeo.paneles as pn
+print("✅ Listo. mildeo", md.__version__)
+'''),
+    code('''
+# @title 🧾 0.1 Parámetros del proyecto
+# @markdown **Cultivo y enfermedad** (sólo para los títulos y el resumen)
+CULTIVO = "pepino"            # @param {type:"string"}
+ENFERMEDAD = "mildeo velloso"  # @param {type:"string"}
+# @markdown **Carpeta del proyecto en Google Drive**: aquí se guardan los resultados. Se crea sola.
+CARPETA_PROYECTO = "/content/drive/MyDrive/mildeo_pepino"  # @param {type:"string"}
+# @markdown **Análisis** (valores recomendados; vea la guía antes de cambiarlos)
+MAX_LADO = 1600         # @param {type:"integer"}
+FILTRO = 5              # @param {type:"integer"}
+AREA_MIN_LESION = 20    # @param {type:"integer"}
+# @markdown **Modo ejemplo**: márquelo sólo para probar con las imágenes de ejemplo del repositorio.
+MODO_EJEMPLO = False    # @param {type:"boolean"}
+
+if MODO_EJEMPLO:
+    CARPETA_PROYECTO = ("/content/" if EN_COLAB else "") + "proyecto_ejemplo"
+    CARPETA_IMAGENES = os.path.abspath("datos/ejemplo/fotos")
+    CARPETA_PALETAS = os.path.abspath("datos/ejemplo/paletas")
+elif EN_COLAB and CARPETA_PROYECTO.startswith("/content/drive"):
+    from google.colab import drive
+    drive.mount("/content/drive")   # acepte el permiso con su cuenta de Google
+
+R = pn.crear_carpeta_resultados(CARPETA_PROYECTO)
+config = pn.leer_config(R)
+if not MODO_EJEMPLO:   # carpetas elegidas la vez anterior (si las hay)
+    CARPETA_IMAGENES = config.get("carpeta_imagenes", "")
+    CARPETA_PALETAS = config.get("carpeta_paletas", "")
+fotos, paletas, modelo, tabla = [], None, None, None
+'''),
+
+    # ------------------------------------------------------------------ 1
+    md("""
+# 1. Cargar las imágenes
+
+1. Suba a Google Drive la carpeta con sus fotos originales (en el navegador:
+   **+ Nuevo → Subir carpeta**).
+2. Ejecute la celda de abajo. Aparece un panel.
+3. Pulse **🔎 Buscar en mi Drive**, elija su carpeta en la lista y pulse
+   **✅ Usar esta carpeta**. También puede pegar la ruta en *Ruta*.
+4. Revise la galería: deben verse **todas** sus fotos.
+
+Las fotos no se modifican. La próxima vez, el cuaderno recuerda la carpeta.
+"""),
+    code('''
+# @title 📁 1. Panel de imágenes
+def usar_imagenes(carpeta):
+    global fotos, CARPETA_IMAGENES
+    encontradas = pn.listar_imagenes_carpeta(carpeta)
+    if not encontradas:
+        print(f"❌ No hay imágenes (.jpg, .png, .tif, .heic) en {carpeta}. Elija la carpeta que contiene las fotos.")
+        return
+    fotos, CARPETA_IMAGENES = encontradas, str(carpeta)
+    inventario = pn.inventario_imagenes(fotos)
+    inventario.to_csv(R["imagenes"] / "inventario_imagenes.csv", index=False)
+    malas = inventario.loc[~inventario["legible"], "archivo"].tolist()
+    print(f"✅ {len(fotos)} imágenes en {carpeta}")
+    if malas:
+        print("⚠️ No se pudieron abrir:", malas)
+        fotos = [f for f in fotos if f.name not in malas]
+    pn.galeria(fotos, ncol=6, titulo=f"Imágenes originales ({len(fotos)})",
+               guardar=R["imagenes"] / "galeria_imagenes.jpg")
+    if not MODO_EJEMPLO:
+        pn.guardar_config(R, carpeta_imagenes=carpeta)
+
+panel_imagenes = pn.panel_carpeta(
+    "1. Imágenes originales", usar_imagenes, CARPETA_IMAGENES, buscar=md.buscar_carpetas_de_fotos,
+    ayuda="Elija la carpeta de Google Drive donde están sus fotos.")
+'''),
+
+    # ------------------------------------------------------------------ 2
+    md("""
+# 2. Cargar las paletas
+
+Una paleta es una imagen pequeña con píxeles de **una sola clase**. Prepárelas
+recortando de sus fotos, con cualquier editor (Paint, GIMP, Fotos), varios
+trozos de:
+
+| Clase | Nombre del archivo (debe **empezar** así) |
+|---|---|
+| Tejido sano | `sano…` → `sano_1.png`, `sano_2.png` |
+| Síntoma | `sintoma…` → `sintoma_1.png`, `sintoma_cafe.png` |
+| Fondo | `fondo…` → `fondo_1.png` |
+
+Póngalas en una carpeta de Drive (p. ej. `mildeo_pepino/paletas`), ejecute la
+celda y elija esa carpeta en el panel. Se muestran todas las paletas cargadas
+y tres fotos de prueba ya segmentadas.
+"""),
+    code('''
+# @title 🎨 2. Panel de paletas
+def usar_paletas(carpeta):
+    global paletas, modelo, CARPETA_PALETAS
+    P = pn.cargar_paletas_de_carpeta(carpeta)
+    pn.mostrar_paletas_cargadas(P, guardar=R["paletas"] / "paletas_cargadas.png")
+    if P["ignorados"]:
+        print("ℹ️ Se ignoraron (el nombre no empieza con sano, sintoma o fondo):", ", ".join(P["ignorados"]))
+    faltan = [c for c in ("sano", "sintoma", "fondo") if c not in P["pixeles"]]
+    if faltan:
+        print("❌ Faltan paletas de:", ", ".join(faltan))
+        return
+    paletas, CARPETA_PALETAS = P, str(carpeta)
+    for clase, px in P["pixeles"].items():          # una imagen por clase (también para pliman)
+        md.guardar_paleta(px, R["paletas"] / f"{clase}.png")
+    modelo = md.ModeloPaletas(P["pixeles"]["sano"], P["pixeles"]["sintoma"], P["pixeles"]["fondo"],
+                              filtro=FILTRO, area_min_lesion=AREA_MIN_LESION)
+    modelo.guardar(R["paletas"] / "modelo_segmentacion.npz")
+    ex = modelo.precision_entrenamiento()
+    print(f"✅ Paletas listas. Exactitud: sano/síntoma {ex['sano_vs_sintoma']:.3f} · "
+          f"fondo/hoja {ex['fondo_vs_hoja']:.3f} (ideal ≥ 0.97)")
+    if min(ex.values()) < 0.97:
+        print("⚠️ Hay colores parecidos entre clases: revise que cada recorte tenga una sola clase.")
+    if not MODO_EJEMPLO:
+        pn.guardar_config(R, carpeta_paletas=carpeta)
+    for f in fotos[:: max(len(fotos) // 3, 1)][:3]:   # prueba rápida en tres fotos
+        md.medir_severidad(f, modelo, max_lado=MAX_LADO).mostrar()
+        plt.show()
+
+if not fotos:
+    print("⚠️ Primero elija la carpeta de imágenes en el paso 1.")
+panel_paletas = pn.panel_carpeta(
+    "2. Paletas de color", usar_paletas, CARPETA_PALETAS, buscar=pn.buscar_carpetas_de_paletas,
+    etiqueta=lambda r: f"(sano {r.sano} · síntoma {r.sintoma} · fondo {r.fondo})",
+    ayuda="Elija la carpeta con sus imágenes de paleta: sano…, sintoma…, fondo….")
+'''),
+
+    # ------------------------------------------------------------------ 3
+    md("""
+# 3. Cálculo de severidad
+
+Severidad (%) = área con síntoma ÷ área de la hoja × 100, en cada imagen.
+"""),
+    code('''
+# @title 📊 3. Tabla de severidad
+if not fotos or modelo is None:
+    raise RuntimeError("Primero elija las imágenes (paso 1) y las paletas (paso 2).")
+tabla = md.medir_lote(fotos, modelo, max_lado=MAX_LADO, guardar_procesadas=R["procesadas"])
+tabla = tabla.sort_values("severidad").reset_index(drop=True)
+tabla.to_csv(R["severidad"] / "severidad.csv", index=False)
+s = tabla["severidad"]
+resumen_sev = pd.DataFrame({"hojas": [len(s)], "media": [s.mean()], "desv_est": [s.std()], "minimo": [s.min()],
+                            "mediana": [s.median()], "maximo": [s.max()]}).round(2)
+resumen_sev.to_csv(R["severidad"] / "resumen_severidad.csv", index=False)
+display(resumen_sev)
+display(tabla[["imagen", "severidad", "area_hoja_px", "area_sintoma_px", "n_lesiones"]].round(2))
+'''),
+    code('''
+# @title 📈 3. Gráficos A y B
+if tabla is None:
+    raise RuntimeError("Primero ejecute el paso 3 (cálculo de severidad).")
+pn.grafico_severidad(tabla, guardar=R["severidad"] / "grafico_A_severidad.png"); plt.show()
+pn.grafico_sano_sintoma(tabla, guardar=R["severidad"] / "grafico_B_sano_sintoma.png"); plt.show()
+'''),
+
+    # ------------------------------------------------------------------ 4
+    md("""
+# 4. Imágenes procesadas con la paleta
+
+Cada hoja con el área sintomática en **magenta** y el fondo en blanco,
+ordenadas de menor a mayor severidad. Revíselas: si alguna está mal segmentada
+(sombras, reflejos, fondo dentro de la hoja), escriba su nombre en `EXCLUIR`
+para que no entre en la escala ni en el resumen, o mejore las paletas (paso 2).
+"""),
+    code('''
+# @title 🖼️ 4. Galería de imágenes procesadas
+if tabla is None:
+    raise RuntimeError("Primero ejecute el paso 3 (cálculo de severidad).")
+pn.galeria_procesadas(tabla, R["procesadas"], guardar_en=R["procesadas"])
+'''),
+    code('''
+# @title Ver una imagen en detalle y excluir imágenes mal segmentadas
+VER_IMAGEN = ""   # @param {type:"string"}
+EXCLUIR = ""      # @param {type:"string"}
+# @markdown `VER_IMAGEN`: nombre sin extensión (p. ej. DSC_3490). `EXCLUIR`: nombres separados por comas.
+if tabla is None:
+    raise RuntimeError("Primero ejecute el paso 3 (cálculo de severidad).")
+if VER_IMAGEN:
+    ruta = next((f for f in fotos if f.stem == VER_IMAGEN.strip()), None)
+    if ruta:
+        md.medir_severidad(ruta, modelo, max_lado=MAX_LADO).mostrar(); plt.show()
+    else:
+        print("No se encontró", VER_IMAGEN)
+excluir = {x.strip() for x in EXCLUIR.split(",") if x.strip()}
+tabla_ok = tabla[~tabla["imagen"].isin(excluir)].copy()
+tabla_ok.to_csv(R["severidad"] / "severidad_revisada.csv", index=False)
+print(f"{len(tabla_ok)} hojas para la escala y el resumen" + (f" (excluidas: {', '.join(sorted(excluir))})" if excluir else ""))
+'''),
+
+    # ------------------------------------------------------------------ 5
+    md("""
+# 5. Escala diagramática
+
+Se eligen hojas reales cuya severidad medida está más cerca de cada nivel.
+`mixto` (recomendado): niveles extra por debajo de 10 % e incrementos lineales
+hasta el máximo observado. Con `manual` puede escribir sus propios niveles.
+"""),
+    code('''
+# @title 📐 5. Escala diagramática
+METODO = "mixto"   # @param ["mixto", "lineal", "logaritmico", "manual"]
+NIVELES_MANUALES = "2, 4, 8, 16, 24, 32, 40, 47"   # @param {type:"string"}
+REEMPLAZAR = ""    # @param {type:"string"}
+# @markdown `REEMPLAZAR`: para cambiar una hoja de la escala, escriba `elegida>nueva` (p. ej. `DSC_3490>DSC_3502`).
+if "tabla_ok" not in globals():
+    raise RuntimeError("Primero ejecute los pasos 3 y 4.")
+candidatas = tabla_ok[tabla_ok["severidad"] > 0]
+smin, smax = candidatas["severidad"].min(), candidatas["severidad"].max()
+niveles = ([float(x) for x in NIVELES_MANUALES.split(",")] if METODO == "manual"
+           else md.niveles_sugeridos(smin, smax, METODO))
+seleccion = md.seleccionar_por_niveles(candidatas, niveles)
+for par in [p for p in REEMPLAZAR.split(",") if ">" in p]:
+    vieja, nueva = (x.strip() for x in par.split(">"))
+    fila = candidatas[candidatas["imagen"] == nueva]
+    if len(fila) and (seleccion["imagen"] == vieja).any():
+        i = seleccion.index[seleccion["imagen"] == vieja][0]
+        for col in fila.columns:
+            seleccion.loc[i, col] = fila.iloc[0][col]
+seleccion.to_csv(R["escala"] / "escala_seleccion.csv", index=False)
+print(f"Severidad observada: {smin:.1f} – {smax:.1f} %  ·  niveles: {niveles}")
+display(seleccion[["nivel_objetivo", "imagen", "severidad", "diferencia", "aceptable"]].round(2))
+titulo = f"Escala diagramática — {ENFERMEDAD} en {CULTIVO}"
+for estilo in ("original", "color", "esquema"):
+    md.dibujar_escala(seleccion, modelo, estilo=estilo, ncol=4, titulo=titulo, max_lado=MAX_LADO,
+                      guardar=R["escala"] / f"escala_{estilo}")
+    plt.show() if estilo == "original" else plt.close()
+print("Guardada en", R["escala"], "(estilos original, color y esquema; PNG 300 dpi y PDF)")
+'''),
+
+    # ------------------------------------------------------------------ 6
+    md("""
+# 6. Comparación con pliman (opcional)
+
+Mide las mismas imágenes con `pliman::measure_disease()` en R, con las mismas
+paletas, y compara con Python. La primera vez instala pliman y EBImage
+(5-10 minutos). Las fotos se reducen al mismo tamaño que en Python, lo que
+también evita el error de R *protect(): protection stack overflow*.
+"""),
+    code('''
+# @title 🔁 6. Comparación con pliman
+COMPARAR_CON_PLIMAN = False   # @param {type:"boolean"}
+if COMPARAR_CON_PLIMAN and tabla is None:
+    raise RuntimeError("Primero ejecute el paso 3 (cálculo de severidad).")
+if COMPARAR_CON_PLIMAN:
+    inv = pd.read_csv(R["imagenes"] / "inventario_imagenes.csv")
+    lado = inv[["ancho", "alto"]].max(axis=1).median()
+    reduccion = int(min(100, round(MAX_LADO / lado * 100)))
+    print(f"pliman reducirá las fotos al {reduccion} % (lado mayor ≈ {MAX_LADO} px, como en Python).")
+    try:
+        import rpy2.robjects as ro
+    except ImportError:
+        %pip install -q rpy2
+        import rpy2.robjects as ro
+    ro.r('options(repos = "https://cloud.r-project.org")')
+    ro.r('if (!requireNamespace("pliman", quietly = TRUE)) install.packages("pliman")')
+    ro.r('if (!requireNamespace("EBImage", quietly = TRUE)) { if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager"); BiocManager::install("EBImage", update = FALSE, ask = FALSE) }')
+    ro.r(f'setwd("{RAIZ_REPO}"); source("{RAIZ_REPO}/R/severidad_pliman.R")')
+    ro.r(f'res <- medir_con_pliman("{os.path.abspath(CARPETA_IMAGENES)}", "{os.path.abspath(R["paletas"])}", patron = ".", '
+         f'carpeta_salida = "{os.path.abspath(R["pliman"])}", filtro = {FILTRO}, '
+         f'redimensionar = {reduccion if reduccion < 100 else "FALSE"})')
+    sev_r = pd.read_csv(R["pliman"] / "severidad_pliman.csv")
+    sev_r["imagen"] = sev_r["img"].astype(str).str.replace(r"\\.[^.]+$", "", regex=True)
+    comp = tabla.merge(sev_r[["imagen", "symptomatic"]].rename(columns={"symptomatic": "severidad_pliman"}), on="imagen")
+    comp.to_csv(R["pliman"] / "comparacion_python_pliman.csv", index=False)
+    conc = md.lin_ccc(comp["severidad_pliman"], comp["severidad"])
+    print(f"{len(comp)} imágenes · concordancia de Lin ρc = {conc['rho_c']:.3f} · r = {conc['r']:.3f} · "
+          f"diferencia media absoluta = {conc['EAM']:.2f} puntos")
+    fig, ax = plt.subplots(figsize=(5.5, 5.5))
+    tope = max(comp["severidad"].max(), comp["severidad_pliman"].max()) * 1.05
+    ax.plot([0, tope], [0, tope], "--", color="#888888", lw=1, label="línea 1:1")
+    ax.scatter(comp["severidad_pliman"], comp["severidad"], s=22, color=pn.CAFE_SINTOMA)
+    ax.set_xlabel("Severidad con pliman (%)"); ax.set_ylabel("Severidad con Python (%)")
+    ax.set_title(f"Python vs. pliman: ρc = {conc['rho_c']:.3f}", loc="left"); ax.legend(frameon=False)
+    fig.savefig(R["pliman"] / "comparacion_python_pliman.png", dpi=200, bbox_inches="tight"); plt.show()
+else:
+    conc = None
+    print("Comparación con pliman desactivada (marque COMPARAR_CON_PLIMAN para hacerla).")
+'''),
+
+    # ------------------------------------------------------------------ 7
+    md("# 7. Resumen y descarga de datos"),
+    code('''
+# @title 📦 7. Resumen y descarga
+if "seleccion" not in globals():
+    raise RuntimeError("Primero ejecute los pasos 3, 4 y 5.")
+lineas = [
+    f"Análisis de severidad — {ENFERMEDAD} en {CULTIVO}",
+    f"Fecha: {pd.Timestamp.now():%Y-%m-%d %H:%M}",
+    f"Imágenes: {CARPETA_IMAGENES} ({len(fotos)} fotos)",
+    f"Paletas: {CARPETA_PALETAS}",
+    f"Hojas en el resumen: {len(tabla_ok)}",
+    f"Severidad (%): media {tabla_ok.severidad.mean():.2f} · DE {tabla_ok.severidad.std():.2f} · "
+    f"mín {tabla_ok.severidad.min():.2f} · mediana {tabla_ok.severidad.median():.2f} · máx {tabla_ok.severidad.max():.2f}",
+    "Escala diagramática (%): " + ", ".join(f"{v:.1f}" for v in sorted(seleccion["severidad"])),
+]
+if conc:
+    lineas.append(f"Python vs. pliman: ρc = {conc['rho_c']:.3f}, r = {conc['r']:.3f}")
+texto = "\\n".join(lineas)
+(R["resumen"] / "resumen.txt").write_text(texto, encoding="utf-8")
+print(texto)
+destino = R["resumen"] / "resultados.zip"
+if destino.exists():
+    destino.unlink()   # no meter el zip anterior dentro del nuevo
+zip_tmp = shutil.make_archive("/tmp/resultados", "zip", root_dir=R["resultados"], base_dir=".")
+shutil.move(zip_tmp, destino)
+print("\\nCarpetas de resultados:")
+for d in sorted(R["resultados"].iterdir()):
+    if d.is_dir():
+        print(f"  {d.name}/  ({sum(1 for x in d.rglob('*') if x.is_file())} archivos)")
+if EN_COLAB:
+    from google.colab import files
+    files.download(str(destino))   # descarga el .zip a su computador
 '''),
 ])

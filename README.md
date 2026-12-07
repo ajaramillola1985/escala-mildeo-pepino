@@ -4,34 +4,29 @@
 
 El repositorio cubre las dos enfermedades que en español se llaman "mildeo": el **mildeo velloso** (*Pseudoperonospora cubensis*) y el **mildeo polvoso u oídio** (*Podosphaera xanthii*).
 
-### ▶️ Cuaderno único (recomendado)
-
-Todo el trabajo en un solo cuaderno de Colab: paletas → severidad → escala → validación (y comprobación opcional con pliman).
+### ▶️ Cuaderno principal (use este)
 
 [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/mildeo_pepino_completo.ipynb)  `notebooks/mildeo_pepino_completo.ipynb`
 
-### 🔬 Cuaderno del estudio: tres clases de tejido y escala de 9 vs. 5 clases
+Un solo cuaderno, ordenado en ocho pasos:
 
-Separa la clorosis de la necrosis (sano, clorosis y necrosis), construye una escala de 9 clases y otra de 5 clases anidada en ella, con Python y con R (pliman), y prueba si las dos escalas son equivalentes. Para eso usa un diseño cruzado con evaluadores, la prueba de equivalencia TOST y un modelo mixto.
+| Paso | Qué hace | Dónde guarda |
+|---|---|---|
+| **0** Configuración · **0.1** Parámetros | Instala, conecta Google Drive y crea la carpeta de resultados | `resultados/` |
+| **1** Cargar imágenes | Panel para elegir la carpeta de Drive y galería de **todas** las fotos | `01_imagenes/` |
+| **2** Cargar paletas | Panel para elegir la carpeta de paletas, muestra todas las paletas y entrena el modelo | `02_paletas/` |
+| **3** Severidad | Tabla + **Gráfico A** (% sintomático por hoja, ordenado, línea en la media) + **Gráfico B** (sano verde / síntoma café, 100 %) | `03_severidad/` |
+| **4** Imágenes procesadas | Todas las hojas con el síntoma marcado; permite excluir hojas mal segmentadas | `04_procesadas/` |
+| **5** Escala diagramática | Escala con hojas reales, en tres estilos (PNG 300 dpi y PDF) | `05_escala/` |
+| **6** Comparación con pliman | Mide las mismas fotos con pliman (R) y calcula la concordancia de Lin | `06_pliman/` |
+| **7** Resumen y descarga | `resumen.txt` y `resultados.zip` | `07_resumen/` |
 
-[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/estudio_tres_clases_9vs5.ipynb)  `notebooks/estudio_tres_clases_9vs5.ipynb` · scripts `R/escala_tres_clases_pliman.R` y `R/analisis_validacion.R`
+📗 **[Guía paso a paso](docs/GUIA_PASO_A_PASO.md)** (sirve para cualquier cultivo o enfermedad) · 📘 [Manual de uso](docs/MANUAL_DE_USO.md) · 📚 [Revisión de escalas existentes](docs/revision_escalas.md)
 
-### Cuadernos por etapas (opcional)
+### Otros cuadernos (avanzados, opcionales)
 
-Las mismas etapas en cuadernos separados, útiles para clase o para repetir una sola etapa.
-
-| Cuaderno | Abrir |
-|---|---|
-| 00 · Inicio rápido (flujo completo con datos de ejemplo) | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/00_inicio_rapido.ipynb) |
-| 01 · Construcción de paletas de color | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/01_construir_paletas.ipynb) |
-| 02 · Medición de severidad | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/02_medir_severidad.ipynb) |
-| 03 · Escala diagramática | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/03_escala_diagramatica.ipynb) |
-| 04 · Validación con evaluadores | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/04_validacion_escala.ipynb) |
-| 05 · Comprobación con pliman (entorno R) | [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/05_comparacion_pliman_R.ipynb) |
-
-> Si hace un *fork* de este repositorio, cambie `ajaramillola1985` por su usuario en los enlaces y en `scripts/construir_cuadernos.py` (sección 2 del manual).
-
-📘 **[Manual de uso](docs/MANUAL_DE_USO.md)** · 📤 **[Guía para subir sus imágenes](docs/GUIA_SUBIR_IMAGENES.md)** · 📚 **[Revisión de escalas existentes](docs/revision_escalas.md)**
+* **Estudio de tres clases de tejido y escala de 9 vs. 5 clases**: [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/estudio_tres_clases_9vs5.ipynb) · scripts `R/escala_tres_clases_pliman.R` y `R/analisis_validacion.R`
+* **Cuadernos por etapas** 00–05 (para clase), en la carpeta `notebooks/`. El 04 trae la validación con evaluadores.
 
 ![Segmentación](docs/img/segmentacion_ejemplo.jpg)
 
@@ -41,7 +36,7 @@ Las mismas etapas en cuadernos separados, útiles para clase o para repetir una 
 
 ## Flujo de trabajo
 
-1. **Fotografiar** 100-150 hojas sobre un fondo azul o negro mate, con luz difusa, y **subirlas** a Google Drive (vea la [guía](docs/GUIA_SUBIR_IMAGENES.md)). La etapa 0 del cuaderno revisa las fotos y crea la carpeta de salidas `resultados/00_…` a `06_…`.
+1. **Fotografiar** 100-150 hojas sobre un fondo azul o negro mate, con luz difusa, y **subirlas** a Google Drive (vea la [guía paso a paso](docs/GUIA_PASO_A_PASO.md)). El cuaderno crea la carpeta `resultados/01_…` a `07_…`.
 2. **Paletas de color** de tejido sano, síntoma y fondo. El cuaderno 01 y la sección 5 del manual guían todo el proceso:
    * definir qué es síntoma;
    * elegir fotos de referencia;
@@ -72,6 +67,7 @@ mildeo/               paquete Python
   severidad.py        medir_severidad / medir_lote
   escala.py           niveles, selección de hojas, dibujo de la escala (sad)
   proyecto.py         carpeta de salidas, subida y revisión de fotos
+  paneles.py          paneles de carpetas, galerías y gráficos A/B del cuaderno principal
   validacion.py       Lin, regresión, ICC, preparación de sesiones
   visualizacion.py    figuras de control y selector interactivo
   sinteticas.py       hojas y evaluadores sintéticos (práctica y pruebas)

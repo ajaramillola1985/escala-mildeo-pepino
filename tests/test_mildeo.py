@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import pandas as pd
 import pytest
@@ -210,3 +211,45 @@ def test_buscar_y_copiar_carpetas(tmp_path):
     assert len(md.copiar_fotos(origen.parent, destino, incluir_subcarpetas=True)) == 0   # no duplica
     assert sorted(p.name for p in destino.iterdir())[0] == "Lote 1_IMG_0.jpg"
     assert len(list(origen.iterdir())) == 4   # originales intactos
+
+
+# ---------------------------------------------------------------- paneles (v0.6)
+def test_paneles_clase_de_paleta():
+    from mildeo import paneles as pn
+    assert pn.clase_de_paleta("sano_1.png") == "sano"
+    assert pn.clase_de_paleta("Sano grande.JPG") == "sano"
+    assert pn.clase_de_paleta("síntoma café 1.png") == "sintoma"
+    assert pn.clase_de_paleta("Fondo_1.jpg") == "fondo"
+    assert pn.clase_de_paleta("sano_y_clorosis.png") is None
+    assert pn.clase_de_paleta("clorosis.png") is None
+    assert pn.clase_de_paleta("notas.txt") is None
+
+
+def test_paneles_carpetas_paletas_y_graficos(tmp_path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import numpy as np
+    import pandas as pd
+    from PIL import Image
+    from mildeo import paneles as pn
+
+    rutas = pn.crear_carpeta_resultados(str(tmp_path / "proy"), verbose=False)
+    for etapa in pn.ETAPAS:
+        assert os.path.isdir(rutas[etapa])
+    pn.guardar_config(rutas, carpeta_imagenes="/x")
+    assert pn.leer_config(rutas)["carpeta_imagenes"] == "/x"
+
+    pal = tmp_path / "paletas"
+    pal.mkdir()
+    for nombre, color in [("sano_1.png", (40, 140, 40)), ("sintoma_1.png", (150, 100, 40)),
+                          ("fondo_1.png", (20, 20, 120)), ("clorosis.png", (200, 200, 50))]:
+        Image.new("RGB", (20, 20), color).save(pal / nombre)
+    p = pn.cargar_paletas_de_carpeta(str(pal))
+    assert set(p["pixeles"]) == {"sano", "sintoma", "fondo"}
+    assert any("clorosis" in f for f in p["ignorados"])
+
+    tabla = pd.DataFrame({"imagen": [f"h{i}" for i in range(6)],
+                          "severidad": np.linspace(1, 30, 6)})
+    pn.grafico_severidad(tabla, guardar=str(tmp_path / "a.png"))
+    pn.grafico_sano_sintoma(tabla, guardar=str(tmp_path / "b.png"))
+    assert (tmp_path / "a.png").exists() and (tmp_path / "b.png").exists()

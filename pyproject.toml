@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mildeo"
-version = "0.5.0"
+version = "0.6.0"
 description = "Severidad de mildeo en pepino y escalas diagramáticas a partir de fotos (metodología de pliman en Python)"
 readme = "README.md"
 license = { text = "MIT" }

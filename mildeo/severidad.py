@@ -17,7 +17,13 @@ import pandas as pd
 from PIL import Image, ImageOps
 from scipy import ndimage as ndi
 
-EXTENSIONES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".JPG", ".JPEG", ".PNG", ".TIF", ".TIFF", ".BMP")
+try:  # fotos HEIC del iPhone: PIL las abre si está pillow-heif
+    import pillow_heif  # type: ignore
+    pillow_heif.register_heif_opener()
+except Exception:  # pragma: no cover
+    pass
+
+EXTENSIONES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".JPG", ".JPEG", ".PNG", ".TIF", ".TIFF", ".BMP", ".heic", ".HEIC", ".heif", ".HEIF")
 
 
 def leer_imagen(ruta: Union[str, Path], max_lado: Optional[int] = 1600) -> np.ndarray:
