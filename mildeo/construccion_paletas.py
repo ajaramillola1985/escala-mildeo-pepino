@@ -137,9 +137,14 @@ class Agrupamiento:
             es_fondo = ((fondo == "azul" and fondo_azul and gli < -0.05) or (fondo == "negro" and v < 0.12)
                         or (fondo == "blanco" and v > 0.85 and s < 0.12))
             if f.grupo >= self.k_hoja:
-                # grupo de la región de fondo: sólo puede ser fondo o descartarse
+                # grupo de la región de fondo: sólo puede ser fondo o descartarse.
+                # Una tela azul clara puede tener GLI ≈ 0: basta con que el azul domine y no sea sombra.
+                if fondo == "azul" and fondo_azul and v >= 0.5:
+                    es_fondo = True
                 asign["fondo" if es_fondo else "descartar"].append(int(f.grupo))
                 continue
+            tono = f.tono
+            verde = G >= R and G >= B * 0.95 and 75 <= tono <= 180
             if fondo == "azul" and fondo_azul and gli < -0.05:
                 clase = "fondo"
             elif fondo == "azul" and fondo_azul:
@@ -150,10 +155,16 @@ class Agrupamiento:
                 clase = "descartar"
             elif fondo == "blanco" and v > 0.85 and s < 0.12:
                 clase = "fondo"
-            elif fondo == "azul" and B > R and gli < 0.25:
+            elif fondo == "azul" and B > R and gli < 0.25 and not verde:
                 clase = "descartar"          # verde azulado: mezcla del borde con la tela
-            elif gli > 0.12 and G >= R:
-                clase = "sano"
+            elif fondo == "azul" and B > R and gli < 0.25 and f.porcentaje < 2:
+                clase = "descartar"          # grupo pequeño verde azulado: borde hoja/tela
+            elif verde and v > 0.65 and s < 0.15:
+                clase = "descartar"          # gris claro: reflejo
+            elif (gli > 0.12 and G >= R) or verde:
+                clase = "sano"               # verde, también el verde grisáceo de fotos con luz azulada
+            elif enfermedad != "polvoso" and 65 <= tono < 75:
+                clase = "descartar"          # verde amarillento: transición entre lesión y tejido sano
             elif enfermedad == "polvoso" and s < 0.35 and v > 0.45:
                 clase = "sintoma"
             elif enfermedad == "polvoso":

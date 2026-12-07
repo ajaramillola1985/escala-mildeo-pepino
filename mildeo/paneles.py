@@ -433,3 +433,52 @@ def galeria_procesadas(tabla: pd.DataFrame, carpeta_procesadas: Union[str, Path]
         else:
             plt.close(fig)
     return figs
+
+
+# ---------------------------------------------------------------- calibración de paletas (paso 2B)
+def porcentaje_dudoso(modelo, foto: Union[str, Path], max_lado: int = 800, rango=(0.2, 0.8)) -> float:
+    """% de los píxeles de hoja en que el modelo duda entre sano y síntoma
+    (probabilidad de síntoma dentro de ``rango``). No dibuja nada."""
+    from .severidad import leer_imagen
+    img = leer_imagen(foto, max_lado=max_lado)
+    _, p_sint = modelo.probabilidades(img)
+    hoja, _ = modelo.segmentar(img)
+    duda = hoja & (p_sint > rango[0]) & (p_sint < rango[1])
+    return float(100 * duda.sum() / max(hoja.sum(), 1))
+
+
+def fotos_mas_dudosas(modelo, fotos: List[Path], n_revisar: int = 15, max_lado: int = 800,
+                      semilla: int = 0) -> pd.DataFrame:
+    """Calcula el % de píxeles dudosos en ``n_revisar`` fotos repartidas en el
+    lote y las ordena de mayor a menor duda. Las primeras son las que más
+    necesitan muestras nuevas."""
+    fotos = list(fotos)
+    if len(fotos) > n_revisar:
+        idx = np.linspace(0, len(fotos) - 1, n_revisar).round().astype(int)
+        fotos = [fotos[i] for i in idx]
+    filas = [{"imagen": Path(f).stem, "dudosos_pct": round(porcentaje_dudoso(modelo, f, max_lado), 2),
+              "ruta": str(f)} for f in fotos]
+    return pd.DataFrame(filas).sort_values("dudosos_pct", ascending=False).reset_index(drop=True)
+
+
+def tabla_modelo(modelo) -> pd.DataFrame:
+    """Coeficientes de las dos regresiones logísticas del modelo de paletas.
+
+    logit(P) = b0 + bR·R + bG·G + bB·B, con R, G, B entre 0 y 1.
+    * Modelo 1 (fondo vs. hoja): P = probabilidad de que el píxel sea hoja.
+    * Modelo 2 (sano vs. síntoma): P = probabilidad de síntoma, sólo dentro de la hoja.
+    Un píxel se asigna a la clase cuando P > 0.5 (igual que pliman).
+    """
+    nombres = {"RGB": ["R", "G", "B"], "RGB+HSV": ["R", "G", "B", "H_sen", "H_cos", "S", "V"]}
+    var = nombres.get(getattr(modelo, "variables", "RGB"), None)
+    filas = []
+    for etiqueta, m, p in [("1. fondo vs. hoja", modelo._m_fondo, "P(hoja)"),
+                           ("2. sano vs. síntoma", modelo._m_sintoma, "P(síntoma)")]:
+        if m is None:
+            continue
+        coef = m.coef_[0]
+        v = var if var and len(var) == len(coef) else [f"x{i + 1}" for i in range(len(coef))]
+        fila = {"modelo": etiqueta, "respuesta": p, "intercepto": round(float(m.intercept_[0]), 3)}
+        fila.update({f"coef_{n}": round(float(c), 3) for n, c in zip(v, coef)})
+        filas.append(fila)
+    return pd.DataFrame(filas)

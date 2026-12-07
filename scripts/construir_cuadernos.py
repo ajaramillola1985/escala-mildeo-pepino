@@ -212,11 +212,21 @@ repartidas a lo largo de esos gradientes; cámbielas si conoce mejor su lote.
 Deje otras fotos **fuera** para probar las paletas (paso 6).
 """),
     code('''
-N_REFERENCIA = 6  # @param {type:"integer"}
-referencia = md.elegir_fotos_referencia(fotos, n=N_REFERENCIA)
-# Para elegirlas a mano: referencia = [Path(CARPETA_FOTOS) / "nombre.jpg", ...]
+N_REFERENCIA = 6        # @param {type:"integer"}
+FOTOS_REFERENCIA = ""   # @param {type:"string"}
+# @markdown `FOTOS_REFERENCIA`: nombres sin extensión separados por comas (p. ej. `IMG_035, IMG_019, IMG_067`).
+# @markdown Vacío = el cuaderno elige `N_REFERENCIA` fotos automáticamente.
 from pathlib import Path
 from PIL import Image
+por_nombre = {f.stem: f for f in fotos}
+elegidas = [n.strip() for n in FOTOS_REFERENCIA.split(",") if n.strip()]
+if elegidas:
+    faltan = [n for n in elegidas if n not in por_nombre]
+    if faltan:
+        raise ValueError("No están en CARPETA_FOTOS: " + ", ".join(faltan))
+    referencia = [por_nombre[n] for n in elegidas]
+else:
+    referencia = md.elegir_fotos_referencia(fotos, n=N_REFERENCIA)
 fig, axs = plt.subplots(1, len(referencia), figsize=(3 * len(referencia), 3))
 for ax, f in zip(np.atleast_1d(axs), referencia):
     ax.imshow(Image.open(f)); ax.set_title(f.stem, fontsize=9); ax.axis("off")
@@ -240,7 +250,7 @@ K = 8        # @param {type:"integer"}
 EROSION = 2  # @param {type:"integer"}
 agrupamientos, sugerencias = {}, {}
 for f in referencia:
-    ag = md.agrupar_colores(f, k=K)
+    ag = md.agrupar_colores(f, k=K, nombre=f.stem)
     agrupamientos[f.stem] = ag
     sugerencias[f.stem] = ag.sugerir_asignacion(fondo=FONDO, enfermedad=ENFERMEDAD)
     ag.mostrar(sugerencias[f.stem]); plt.show()
@@ -259,6 +269,7 @@ CORRECCIONES = {
     code('''
 CORRECCIONES = {}
 for nombre, ag in agrupamientos.items():
+    coleccion.quitar(origen=nombre)   # se puede ejecutar varias veces sin duplicar muestras
     asignacion = CORRECCIONES.get(nombre, sugerencias[nombre])
     coleccion.agregar_varias(ag.paletas(asignacion, erosion=EROSION),
                              origen=nombre, persona=PERSONA, metodo="k-medias")
@@ -294,15 +305,19 @@ incertidumbre del paso 6 marcó como dudosas.
 """),
     code('''
 from mildeo.visualizacion import mostrar_con_cuadricula, dibujar_cajas, selector_paletas
-FOTO_CAJAS = referencia[0]
-img_cajas = md.leer_imagen(FOTO_CAJAS)
+FOTO_CAJAS = ""   # @param {type:"string"}
+# @markdown Nombre de la foto sin extensión (vacío = la primera de referencia). Escriba los rectángulos en `CAJAS`.
 CAJAS = {"sano": [], "sintoma": [], "fondo": []}   # p. ej. {"sintoma": [(410, 300, 430, 320)]}
+f_cajas = {f.stem: f for f in fotos}.get(FOTO_CAJAS.strip(), referencia[0])
+img_cajas = md.leer_imagen(f_cajas)
+coleccion.quitar(origen=f_cajas.stem + "_cajas")   # re-ejecutar reemplaza, no duplica
 if any(CAJAS.values()):
     dibujar_cajas(img_cajas, CAJAS)
     for clase, lista in CAJAS.items():
         if lista:
             coleccion.agregar(clase, md.paleta_desde_cajas(img_cajas, lista),
-                              origen=FOTO_CAJAS.stem, persona=PERSONA, metodo="cajas")
+                              origen=f_cajas.stem + "_cajas", persona=PERSONA, metodo="cajas")
+    display(coleccion.resumen())
 else:
     mostrar_con_cuadricula(img_cajas, paso=50);
 # Selector interactivo: cajas_sel = selector_paletas(img_cajas)  y luego
@@ -391,6 +406,31 @@ with open(f"{CARPETA_PALETAS}/registro_paletas.json", "w", encoding="utf-8") as 
     json.dump(registro, fh, ensure_ascii=False, indent=2)
 modelo.guardar(f"{CARPETA_PALETAS}/modelo_segmentacion.npz")
 print(sorted(os.listdir(CARPETA_PALETAS)))
+'''),
+    md("""
+## 8. Medir todas las fotos con estas paletas
+
+Lee las paletas **guardadas** en `CARPETA_PALETAS` (no las de la memoria), así
+que funciona aunque Colab se haya reiniciado: basta con ejecutar antes la
+configuración, Drive y las definiciones. Mide todas las fotos y guarda
+`severidad.csv` y una galería de control junto a las paletas.
+"""),
+    code('''
+# @title 📊 8. Medir todas las fotos con las paletas guardadas
+import mildeo.paneles as pn
+P = pn.cargar_paletas_de_carpeta(CARPETA_PALETAS)
+faltan = [c for c in ("sano", "sintoma", "fondo") if c not in P["pixeles"]]
+if faltan:
+    raise RuntimeError(f"En {CARPETA_PALETAS} faltan: {', '.join(faltan)}. Ejecute antes el paso 7 (Guardar).")
+modelo_final = md.ModeloPaletas(P["pixeles"]["sano"], P["pixeles"]["sintoma"], P["pixeles"]["fondo"])
+print("Paletas:", CARPETA_PALETAS, "· exactitud", {k: round(v, 3) for k, v in modelo_final.precision_entrenamiento().items()})
+carpeta_proc = Path(CARPETA_PALETAS) / "procesadas"
+tabla = md.medir_lote(fotos, modelo_final, guardar_procesadas=carpeta_proc)
+tabla = tabla.sort_values("severidad").reset_index(drop=True)
+tabla.to_csv(Path(CARPETA_PALETAS) / "severidad.csv", index=False)
+pn.grafico_severidad(tabla, guardar=Path(CARPETA_PALETAS) / "grafico_A_severidad.png"); plt.show()
+print(f"{len(tabla)} hojas · media {tabla.severidad.mean():.2f} % · mín {tabla.severidad.min():.2f} · máx {tabla.severidad.max():.2f}")
+print("Guardado:", Path(CARPETA_PALETAS) / "severidad.csv")
 '''),
 ])
 
@@ -1723,6 +1763,8 @@ Método de paletas de color de *pliman* (Olivoto et al., 2022), en Python.
 | **0** | Configuración y parámetros | `resultados/` en su carpeta del proyecto |
 | **1** | Elegir la carpeta de imágenes y verlas todas | `01_imagenes/` |
 | **2** | Elegir la carpeta de paletas y verlas | `02_paletas/` |
+| **2B** | Calibrar las paletas (opcional): k-medias, balance, validación cruzada, píxeles dudosos | `02_paletas/calibracion/` |
+| **2C** | Modelo: dos regresiones logísticas sobre RGB (como pliman) | `02_paletas/` |
 | **3** | Severidad: tabla, gráfico A y gráfico B | `03_severidad/` |
 | **4** | Imágenes procesadas con la paleta | `04_procesadas/` |
 | **5** | Escala diagramática | `05_escala/` |
@@ -1887,6 +1929,312 @@ panel_paletas = pn.panel_carpeta(
     "2. Paletas de color", usar_paletas, CARPETA_PALETAS, buscar=pn.buscar_carpetas_de_paletas,
     etiqueta=lambda r: f"(sano {r.sano} · síntoma {r.sintoma} · fondo {r.fondo})",
     ayuda="Elija la carpeta con sus imágenes de paleta: sano…, sintoma…, fondo….")
+'''),
+
+    # ------------------------------------------------------------------ 2B
+    md("""
+# 2B. Calibrar las paletas (opcional, muy recomendado)
+
+Las paletas del paso 2 funcionan si sus recortes cubren **toda** la variación
+de color de las fotos. Si las fotos se tomaron en días, horas o con cámaras
+distintas, unas paletas hechas con pocas fotos fallan en las demás: el modelo
+confunde el verde claro con síntoma, o el síntoma con sombra. Esta sección
+construye y revisa las paletas con un protocolo completo (sección 5 del
+manual):
+
+| Paso | Qué hace |
+|---|---|
+| **2B.1** | Definir qué es síntoma |
+| **2B.2** | Elegir fotos de referencia que cubran todo el lote |
+| **2B.3** | Tomar muestras: **A** agrupamiento de colores (k-medias), **B** recortes de un editor, **C** rectángulos |
+| **2B.4** | Balancear las muestras entre fotos y limpiar reflejos y sombras |
+| **2B.5** | Diagnosticar: validación cruzada y gráficos de solapamiento |
+| **2B.6** | Refinar con el mapa de píxeles dudosos en fotos nuevas |
+| **2C** | Modelo: dos regresiones logísticas sobre RGB, igual que `pliman::measure_disease()` |
+
+Al terminar, las paletas calibradas **reemplazan** las del paso 2: se guardan
+en `02_paletas/` (`sano.png`, `sintoma.png`, `fondo.png`, que también usa
+pliman en el paso 6) y el paso 3 las usa. Si no quiere calibrar, salte a 3.
+"""),
+    md("""
+## 2B.1 Definir qué es síntoma
+
+Decida **antes** de tomar muestras qué color cuenta como enfermedad, escríbalo
+y úselo igual en todas las fotos. Cambiar la definición cambia la severidad.
+
+* **Mildeo velloso:** lesiones angulares amarillas (cloróticas) y café
+  (necróticas) entre nervaduras. ¿Cuenta el halo amarillo pálido? Decídalo.
+* **Mildeo polvoso (oídio):** colonias blancas o grises sobre el haz.
+* **Otra enfermedad:** describa color y forma de la lesión típica.
+"""),
+    code('''
+# @title 🧪 2B.1 Definición de síntoma y datos de la calibración
+TIPO_SINTOMA = "velloso"   # @param ["velloso", "polvoso"]
+# @markdown `velloso`: síntoma amarillo/café · `polvoso`: síntoma blanco/gris (sólo orienta las sugerencias de 2B.3A)
+COLOR_FONDO = "azul"       # @param ["azul", "negro", "blanco"]
+DEFINICION_SINTOMA = "Lesiones angulares cloróticas (amarillas) y necróticas (café) en el haz"  # @param {type:"string"}
+PERSONA = "iniciales"      # @param {type:"string"}
+if not fotos:
+    raise RuntimeError("Primero elija la carpeta de imágenes en el paso 1.")
+coleccion = md.ColectorPaletas(definicion_sintoma=DEFINICION_SINTOMA, enfermedad=TIPO_SINTOMA)
+CAL = R["paletas"] / "calibracion"
+CAL.mkdir(exist_ok=True)
+print(f"Calibración con {len(fotos)} fotos. Definición: {DEFINICION_SINTOMA}")
+'''),
+    md("""
+## 2B.2 Fotos de referencia
+
+Las muestras deben salir de **6 a 10 fotos** que cubran el lote: claras y
+oscuras, con poco y con mucho síntoma, y **de cada día o sesión de fotos**.
+El cuaderno propone fotos repartidas en esos gradientes. Si sabe que sus fotos
+vienen de grupos distintos (por ejemplo, dos días de muestreo), agregue a mano
+al menos una de cada grupo en `AGREGAR`. Las demás fotos quedan para probar
+en 2B.6.
+"""),
+    code('''
+# @title 🖼️ 2B.2 Elegir fotos de referencia
+N_REFERENCIA = 8   # @param {type:"integer"}
+AGREGAR = ""       # @param {type:"string"}
+QUITAR = ""        # @param {type:"string"}
+# @markdown `AGREGAR` / `QUITAR`: nombres separados por comas, sin extensión (p. ej. `IMG_003, IMG_030`)
+referencia = md.elegir_fotos_referencia(fotos, n=N_REFERENCIA)
+por_nombre = {f.stem: f for f in fotos}
+for n in [x.strip() for x in AGREGAR.split(",") if x.strip()]:
+    if n in por_nombre and por_nombre[n] not in referencia:
+        referencia.append(por_nombre[n])
+    elif n not in por_nombre:
+        print("⚠️ No existe:", n)
+quitar = {x.strip() for x in QUITAR.split(",") if x.strip()}
+referencia = [f for f in referencia if f.stem not in quitar]
+prueba = [f for f in fotos if f not in referencia]
+pn.galeria(referencia, ncol=min(len(referencia), 4), lado=360, tam=3,
+           titulo=f"Fotos de referencia ({len(referencia)})", guardar=CAL / "fotos_referencia.jpg")
+plt.show()
+print("Referencia:", ", ".join(f.stem for f in referencia), f"· quedan {len(prueba)} fotos para probar")
+'''),
+    md("""
+## 2B.3 Tomar muestras
+
+Puede usar uno o varios métodos; todas las muestras se juntan.
+
+### A. Agrupamiento de colores (k-medias), recomendado
+
+Cada foto de referencia se divide en `K` grupos de color dentro de la hoja y 2
+en el fondo. El cuaderno **sugiere** la clase de cada grupo; usted la revisa en
+la figura.
+
+* Un grupo que mezcla verde con amarillo o café → aumente `K` (10–12).
+* Grupos de **transición** (borde hoja-fondo, halos difusos) → `descartar`.
+* `EROSION` quita 2 píxeles del borde de cada región para no tomar colores
+  de transición.
+"""),
+    code('''
+# @title 🎯 2B.3A Agrupamiento de colores (k-medias)
+K = 8          # @param {type:"integer"}
+EROSION = 2    # @param {type:"integer"}
+agrupamientos, sugerencias = {}, {}
+for f in referencia:
+    ag = md.agrupar_colores(md.leer_imagen(f, max_lado=700), k=K, nombre=f.stem)
+    agrupamientos[f.stem] = ag
+    sugerencias[f.stem] = ag.sugerir_asignacion(fondo=COLOR_FONDO, enfermedad=TIPO_SINTOMA)
+    ag.mostrar(sugerencias[f.stem]); plt.show()
+    print(f'"{f.stem}": {sugerencias[f.stem]},')
+'''),
+    md("""
+**Corrija las asignaciones que no estén bien.** Copie la línea impresa bajo la
+figura dentro de `CORRECCIONES` y cambie los números de grupo. Ejemplo:
+
+```python
+CORRECCIONES = {
+    "IMG_003": {"sano": [2, 3, 4, 5, 6, 7], "sintoma": [0, 1], "fondo": [8, 9], "descartar": []},
+}
+```
+"""),
+    code('''
+# @title ✅ 2B.3A Aceptar las asignaciones (con sus correcciones)
+CORRECCIONES = {}
+for nombre, ag in agrupamientos.items():
+    coleccion.quitar(origen=nombre)   # evita duplicar si ejecuta la celda otra vez
+    asignacion = CORRECCIONES.get(nombre, sugerencias[nombre])
+    coleccion.agregar_varias(ag.paletas(asignacion, erosion=EROSION),
+                             origen=nombre, persona=PERSONA, metodo="k-medias")
+display(coleccion.resumen())
+'''),
+    md("""
+### B. Recortes hechos con un editor (método clásico de pliman)
+
+Si en el paso 2 ya cargó una carpeta de recortes (`sano_…`, `sintoma_…`,
+`fondo_…`), puede sumarlos aquí. También puede indicar otra carpeta.
+Cómo hacer recortes: abra la foto, amplíe al 200–400 %, seleccione un
+rectángulo **dentro** de una zona de una sola clase, sin bordes, y guárdelo
+como PNG con el nombre de la clase al inicio.
+"""),
+    code('''
+# @title ✂️ 2B.3B Sumar recortes de un editor
+USAR_RECORTES_PASO_2 = True   # @param {type:"boolean"}
+OTRA_CARPETA_RECORTES = ""    # @param {type:"string"}
+coleccion.quitar(origen="recortes_editor")
+if USAR_RECORTES_PASO_2 and paletas is not None:
+    coleccion.agregar_varias(paletas["pixeles"], origen="recortes_editor", persona=PERSONA, metodo="editor")
+if OTRA_CARPETA_RECORTES:
+    extra = pn.cargar_paletas_de_carpeta(OTRA_CARPETA_RECORTES)
+    coleccion.agregar_varias(extra["pixeles"], origen="recortes_editor", persona=PERSONA, metodo="editor")
+display(coleccion.resumen())
+'''),
+    md("""
+### C. Rectángulos por coordenadas
+
+Sirve para agregar colores que faltan, sobre todo las zonas que el mapa de
+píxeles dudosos (2B.6) marque. Ejecute primero con `CAJAS` vacío para ver la
+foto con una cuadrícula y leer las coordenadas `(x0, y0, x1, y1)`.
+"""),
+    code('''
+# @title ▭ 2B.3C Rectángulos por coordenadas
+FOTO_CAJAS = ""   # @param {type:"string"}
+# @markdown Nombre de la foto sin extensión (vacío = la primera de referencia)
+CAJAS = {"sano": [], "sintoma": [], "fondo": []}   # p. ej. {"sano": [(410, 300, 430, 320)], ...}
+from mildeo.visualizacion import mostrar_con_cuadricula, dibujar_cajas
+f_cajas = por_nombre.get(FOTO_CAJAS.strip(), referencia[0])
+img_cajas = md.leer_imagen(f_cajas, max_lado=MAX_LADO)
+if any(CAJAS.values()):
+    dibujar_cajas(img_cajas, CAJAS); plt.show()
+    for clase, lista in CAJAS.items():
+        if lista:
+            coleccion.agregar(clase, md.paleta_desde_cajas(img_cajas, lista),
+                              origen=f_cajas.stem + "_cajas", persona=PERSONA, metodo="cajas")
+    display(coleccion.resumen())
+else:
+    mostrar_con_cuadricula(img_cajas, paso=50); plt.show()
+'''),
+    md("""
+## 2B.4 Balancear y limpiar
+
+* **Balancear:** de cada foto (u origen) se toman como máximo `N_POR_FOTO`
+  píxeles por clase, para que ninguna foto domine la paleta.
+* **Limpiar:** se quitan los reflejos (píxeles casi blancos) de *sano* y las
+  sombras (casi negros) de *síntoma*.
+
+Revise el muestrario: **no debe aparecer** verde en *síntoma*, amarillo o café
+en *sano*, ni azul en ninguna clase de hoja.
+"""),
+    code('''
+# @title ⚖️ 2B.4 Balancear y limpiar
+N_POR_FOTO = 3000          # @param {type:"integer"}
+BRILLO_MAX_SANO = 0.95     # @param {type:"number"}
+BRILLO_MIN_SINTOMA = 0.05  # @param {type:"number"}
+pal_cal = coleccion.paletas(n_por_origen=N_POR_FOTO)
+faltan = [c for c in ("sano", "sintoma", "fondo") if c not in pal_cal or len(pal_cal[c]) == 0]
+if faltan:
+    raise RuntimeError("Faltan muestras de: " + ", ".join(faltan) + ". Vuelva a 2B.3.")
+pal_cal["sano"] = md.filtrar_paleta(pal_cal["sano"], brillo_max=BRILLO_MAX_SANO)
+pal_cal["sintoma"] = md.filtrar_paleta(pal_cal["sintoma"], brillo_min=BRILLO_MIN_SINTOMA)
+md.mostrar_paletas(pal_cal)
+plt.savefig(CAL / "muestrario.png", dpi=150, bbox_inches="tight"); plt.show()
+print({c: len(p) for c, p in pal_cal.items()}, "píxeles por clase")
+'''),
+    md("""
+## 2B.5 Diagnóstico
+
+* **Validación cruzada** (5 pliegues) de los dos modelos: fondo vs. hoja y
+  sano vs. síntoma. Meta: exactitud **≥ 0.97** en ambos y en cada clase.
+* **Gráficos de solapamiento:** las nubes de cada clase (plano rojo-verde,
+  tono-saturación e índice GLI) deben estar separadas. Si se solapan, hay
+  colores ambiguos: revise las asignaciones de 2B.3, quite esos píxeles o
+  pruebe `VARIABLES = "RGB+HSV"` (más robusto ante sombras, pero pliman no lo
+  tiene, y la comparación del paso 6 ya no sería con el mismo modelo).
+"""),
+    code('''
+# @title 🩺 2B.5 Validación cruzada y solapamiento
+VARIABLES = "RGB"   # @param ["RGB", "RGB+HSV"]
+diag, fig_diag = md.diagnostico_paletas(pal_cal, variables=VARIABLES)
+fig_diag.savefig(CAL / "diagnostico_solapamiento.png", dpi=150, bbox_inches="tight"); plt.show()
+diag.to_csv(CAL / "diagnostico_validacion_cruzada.csv", index=False)
+display(diag)
+if (diag.select_dtypes("number") < 0.97).any().any():
+    print("⚠️ Algún valor < 0.97: hay colores compartidos entre clases. Revise 2B.3 y 2B.4.")
+else:
+    print("✅ Las clases se separan bien.")
+'''),
+    md("""
+## 2B.6 Refinar con el mapa de píxeles dudosos
+
+Se ajusta un modelo provisional y se mide, en fotos que **no** se usaron para
+las paletas, qué porcentaje de la hoja queda con probabilidad de síntoma entre
+0.2 y 0.8 (el modelo "duda"). Luego se muestran las fotos con más duda:
+
+* **amarillo** = duda entre sano y síntoma; **cian** = duda entre hoja y fondo;
+* unos pocos píxeles dudosos en el borde de las lesiones son normales;
+* si aparecen **zonas** dudosas (reflejos, sombras, verde claro, nervaduras),
+  agregue esa foto en `AGREGAR` (2B.2) o tome rectángulos de esas zonas (2B.3C)
+  con la clase correcta, y repita 2B.3A → 2B.6.
+
+Como guía, menos de 2–3 % de píxeles dudosos por foto es un buen resultado.
+"""),
+    code('''
+# @title 🔍 2B.6 Mapa de píxeles dudosos en fotos nuevas
+N_REVISAR = 20   # @param {type:"integer"}
+N_MOSTRAR = 3    # @param {type:"integer"}
+modelo_cal = md.ModeloPaletas(pal_cal["sano"], pal_cal["sintoma"], pal_cal["fondo"], variables=VARIABLES,
+                              filtro=FILTRO, area_min_lesion=AREA_MIN_LESION)
+dudas = pn.fotos_mas_dudosas(modelo_cal, prueba or fotos, n_revisar=N_REVISAR)
+dudas.to_csv(CAL / "pixeles_dudosos.csv", index=False)
+display(dudas[["imagen", "dudosos_pct"]])
+for _, fila in dudas.head(N_MOSTRAR).iterrows():
+    fig_m, pct = md.mapa_incertidumbre(modelo_cal, fila.ruta, max_lado=MAX_LADO)
+    fig_m.savefig(CAL / f"dudosos_{fila.imagen}.png", dpi=110, bbox_inches="tight"); plt.show()
+print("Fotos con más duda: agréguelas en AGREGAR (2B.2) y repita si sus zonas dudosas son grandes.")
+'''),
+    # ------------------------------------------------------------------ 2C
+    md("""
+# 2C. Modelo: dos regresiones logísticas sobre RGB
+
+Es el mismo modelo de `pliman::measure_disease()`. Cada píxel tiene tres
+valores de color, R, G y B, entre 0 y 1. Con las paletas se ajustan **dos
+regresiones logísticas** (modelos lineales generalizados binomiales):
+
+1. **Fondo vs. hoja**, con todos los píxeles de las tres paletas:
+   logit P(hoja) = b₀ + b_R·R + b_G·G + b_B·B
+2. **Sano vs. síntoma**, sólo con los píxeles de hoja:
+   logit P(síntoma) = c₀ + c_R·R + c_G·G + c_B·B
+
+En cada foto se aplica primero el modelo 1 (P > 0.5 = hoja), luego el
+modelo 2 dentro de la hoja (P > 0.5 = síntoma). Después se aplica el filtro de
+mediana (`FILTRO`), se rellenan los huecos de la hoja y se quitan las manchas
+menores de `AREA_MIN_LESION` píxeles. Severidad = píxeles de síntoma ÷
+píxeles de hoja × 100.
+
+Esta celda ajusta el modelo **final** con las paletas calibradas, muestra sus
+coeficientes, lo guarda y reemplaza el del paso 2.
+"""),
+    code('''
+# @title 🧮 2C. Ajustar y guardar el modelo calibrado
+modelo = md.ModeloPaletas(pal_cal["sano"], pal_cal["sintoma"], pal_cal["fondo"], variables=VARIABLES,
+                          filtro=FILTRO, area_min_lesion=AREA_MIN_LESION)
+coef = pn.tabla_modelo(modelo)
+coef.to_csv(R["paletas"] / "coeficientes_modelo.csv", index=False)
+display(coef)
+ex = modelo.precision_entrenamiento()
+print(f"Exactitud sobre las paletas: fondo/hoja {ex['fondo_vs_hoja']:.3f} · sano/síntoma {ex['sano_vs_sintoma']:.3f}")
+for clase in ("sano", "sintoma", "fondo"):              # reemplaza las paletas del paso 2 (también para pliman)
+    md.guardar_paleta(pal_cal[clase], R["paletas"] / f"{clase}.png")
+modelo.guardar(R["paletas"] / "modelo_segmentacion.npz")
+import json, datetime
+registro = {
+    "fecha": datetime.date.today().isoformat(), "cultivo": CULTIVO, "enfermedad": ENFERMEDAD,
+    "definicion_sintoma": DEFINICION_SINTOMA, "persona": PERSONA, "fondo": COLOR_FONDO, "variables": VARIABLES,
+    "fotos_referencia": [f.stem for f in referencia], "k": K, "erosion": EROSION, "n_por_foto": N_POR_FOTO,
+    "filtros": {"brillo_max_sano": BRILLO_MAX_SANO, "brillo_min_sintoma": BRILLO_MIN_SINTOMA},
+    "pixeles_por_clase": {c: int(len(p)) for c, p in pal_cal.items()},
+    "validacion_cruzada": json.loads(diag.to_json(orient="records")),
+    "coeficientes": json.loads(coef.to_json(orient="records")),
+    "pixeles_dudosos_mediana_pct": float(dudas["dudosos_pct"].median()),
+    "muestras": json.loads(coleccion.resumen().to_json(orient="records")),
+}
+with open(R["paletas"] / "registro_paletas.json", "w", encoding="utf-8") as fh:
+    json.dump(registro, fh, ensure_ascii=False, indent=2)
+if VARIABLES != "RGB":
+    print("ℹ️ Usó RGB+HSV: pliman (paso 6) sólo usa RGB, así que la comparación no será con el mismo modelo.")
+print("✅ Modelo calibrado guardado en 02_paletas/. Los pasos 3 a 7 usarán este modelo.")
 '''),
 
     # ------------------------------------------------------------------ 3
