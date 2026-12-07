@@ -42,8 +42,10 @@ from .proyecto import (
     plantilla_metadatos,
     subir_desde_computador,
     extraer_zip,
+    buscar_carpetas_de_fotos,
+    copiar_fotos,
 )
-from .segmentacion import ModeloPaletas, ModeloIndices, cargar_modelo
+from .segmentacion import ModeloPaletas, ModeloIndices, ModeloTresClases, cargar_modelo
 from .severidad import leer_imagen, medir_severidad, medir_lote, ResultadoSeveridad
 from .escala import (
     niveles_sugeridos,
@@ -51,6 +53,11 @@ from .escala import (
     seleccionar_por_niveles,
     dibujar_escala,
     clasificar_en_escala,
+    niveles_n,
+    subescala,
+    limites_de_clase,
+    clase_de_severidad,
+    severidad_de_clase,
 )
 from .validacion import (
     lin_ccc,
@@ -58,6 +65,13 @@ from .validacion import (
     comparar_sesiones,
     icc_2_1,
     r2_entre_evaluadores,
+    kappa_ponderado,
+    prueba_equivalencia_pareada,
+    comparar_escalas,
+    potencia_equivalencia,
+    preparar_estudio_cruzado,
+    leer_estudio_cruzado,
+    evaluar_clases,
 )
 
-__version__ = "0.3.0"
+__version__ = "0.5.0"

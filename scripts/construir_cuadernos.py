@@ -763,23 +763,27 @@ El detalle de cada paso está en el
     md("# 0. Configuración y parámetros"),
     CONFIG,
     code('''
-# @title 🧾 0.1 Parámetros del proyecto y carpeta de salidas
+# @title 🧾 0.1 Parámetros del proyecto
 MODO_EJEMPLO = True  # @param {type:"boolean"}
 # @markdown **Enfermedad**
 ENFERMEDAD = "velloso"  # @param ["velloso", "polvoso"]
 FONDO = "azul"          # @param ["azul", "negro", "blanco"]
 DEFINICION_SINTOMA = "Lesiones angulares cloróticas (amarillas) y necróticas (café) en el haz"  # @param {type:"string"}
 PERSONA = "iniciales"   # @param {type:"string"}
-# @markdown **Sus fotos** (ver docs/GUIA_SUBIR_IMAGENES.md)
-ORIGEN_FOTOS = "Google Drive"  # @param ["Google Drive", "Subir desde este computador"]
-# @markdown Carpeta del proyecto: aquí se crean `fotos/` y `resultados/`.
+# @markdown ---
+# @markdown **Carpeta del proyecto en Google Drive.** Se crea sola si no existe; ahí quedan `fotos/` y `resultados/`.
 CARPETA_PROYECTO = "/content/drive/MyDrive/mildeo_pepino"  # @param {type:"string"}
-# @markdown (Opcional) leer las fotos de otra carpeta, p. ej. una carpeta compartida del curso.
-CARPETA_FOTOS_EXTERNA = ""  # @param {type:"string"}
+# @markdown **¿Dónde están sus fotos?**
+ORIGEN_FOTOS = "Una carpeta de mi Google Drive"  # @param ["Una carpeta de mi Google Drive", "Ya están en la carpeta fotos/ del proyecto", "Subir desde este computador"]
+# @markdown Ruta de su carpeta de fotos en Drive. **Déjela vacía** y la celda 0.2 le mostrará las carpetas de su Drive que tienen fotos.
+CARPETA_MIS_FOTOS = ""  # @param {type:"string"}
+# @markdown Copiar las fotos a `fotos/` del proyecto (los originales no se tocan). Si no se copian, se leen desde su carpeta.
+COPIAR_AL_PROYECTO = True  # @param {type:"boolean"}
+INCLUIR_SUBCARPETAS = False  # @param {type:"boolean"}
 PATRON = "*.jpg"        # @param {type:"string"}
 MAX_LADO = 1600         # @param {type:"integer"}
 
-import shutil
+import shutil, json
 from pathlib import Path
 from PIL import Image
 if ENFERMEDAD == "polvoso" and DEFINICION_SINTOMA.startswith("Lesiones angulares"):
@@ -789,28 +793,68 @@ if MODO_EJEMPLO:
     base = "datos/ejemplo" if ENFERMEDAD == "velloso" else "datos/ejemplo/oidio"
     EJEMPLO_REAL = f"{base}/fotos/severidad_real.csv"   # severidad verdadera de las hojas sintéticas
     CARPETA_PROYECTO = f"{'/content/' if EN_COLAB else ''}proyecto_ejemplo_{ENFERMEDAD}"
-    CARPETA_FOTOS_EXTERNA, ORIGEN_FOTOS, PATRON = "", "ejemplo", "*.jpg"
-elif EN_COLAB and any(str(c).startswith("/content/drive") for c in (CARPETA_PROYECTO, CARPETA_FOTOS_EXTERNA)):
+    ORIGEN_FOTOS, PATRON = "ejemplo", "*.jpg"
+elif EN_COLAB and (CARPETA_PROYECTO.startswith("/content/drive") or ORIGEN_FOTOS.startswith("Una carpeta")):
     from google.colab import drive
-    drive.mount("/content/drive")
+    drive.mount("/content/drive")   # acepte el permiso con la misma cuenta donde están sus fotos
 
-R = md.crear_estructura(CARPETA_PROYECTO, CARPETA_FOTOS_EXTERNA or None)
+R = md.crear_estructura(CARPETA_PROYECTO)
 if MODO_EJEMPLO and not any(R["fotos"].iterdir()):
     for f in Path(f"{base}/fotos").glob("*.jpg"):
         shutil.copy(f, R["fotos"])
+CONFIG_PROYECTO = R["proyecto"] / "config_proyecto.json"
 
-# Rutas de trabajo (una subcarpeta de resultados por etapa)
-CARPETA_FOTOS      = str(R["fotos"])
-CARPETA_SALIDA     = str(R["resultados"])
-CARPETA_PALETAS    = str(R["paletas"])
-CARPETA_SEVERIDAD  = str(R["severidad"])
-CARPETA_PROCESADAS = str(R["procesadas"])
-CARPETA_ESCALA     = str(R["escala"])
-CARPETA_VALIDACION = str(R["validacion"])
-CARPETA_PLIMAN     = str(R["pliman"])
+def fijar_rutas(R):
+    """Rutas de trabajo: una subcarpeta de resultados por etapa."""
+    g = globals()
+    g.update(CARPETA_FOTOS=str(R["fotos"]), CARPETA_SALIDA=str(R["resultados"]), CARPETA_PALETAS=str(R["paletas"]),
+             CARPETA_SEVERIDAD=str(R["severidad"]), CARPETA_PROCESADAS=str(R["procesadas"]),
+             CARPETA_ESCALA=str(R["escala"]), CARPETA_VALIDACION=str(R["validacion"]), CARPETA_PLIMAN=str(R["pliman"]))
+fijar_rutas(R)
+FOTOS_EXTERNAS = False
 '''),
     code('''
-# @title 📤 0.2 Subir fotos desde este computador (sólo si eligió esa opción)
+# @title 📁 0.2 Vincular su carpeta de fotos de Google Drive
+# @markdown Si dejó vacía `CARPETA_MIS_FOTOS`, esta celda **busca en su Drive** las carpetas con fotos y las numera.
+# @markdown Escriba aquí el **número** de la suya y vuelva a ejecutar la celda (0 = usar la ruta escrita en 0.1).
+NUMERO_DE_CARPETA = 0  # @param {type:"integer"}
+if not MODO_EJEMPLO and ORIGEN_FOTOS.startswith("Una carpeta"):
+    previa = json.loads(CONFIG_PROYECTO.read_text(encoding="utf-8")) if CONFIG_PROYECTO.exists() else {}
+    carpeta = CARPETA_MIS_FOTOS.strip()
+    if NUMERO_DE_CARPETA:
+        if "candidatas" not in globals():
+            candidatas = md.buscar_carpetas_de_fotos()
+        carpeta = candidatas.loc[NUMERO_DE_CARPETA, "carpeta"]
+    elif not carpeta and previa.get("carpeta_mis_fotos"):
+        carpeta = previa["carpeta_mis_fotos"]
+        print("Se usa la carpeta elegida la vez anterior:", carpeta)
+    if not carpeta:
+        print("Buscando carpetas con fotos en su Google Drive (puede tardar 1-2 minutos)…")
+        candidatas = md.buscar_carpetas_de_fotos()
+        if candidatas.empty:
+            raise FileNotFoundError("No se encontraron carpetas con fotos en su Drive. Suba la carpeta "
+                                    "(guía docs/GUIA_SUBIR_IMAGENES.md) o elija 'Subir desde este computador'.")
+        pd.set_option("display.max_colwidth", 90)
+        display(candidatas)
+        raise RuntimeError("👉 Escriba el número de su carpeta en NUMERO_DE_CARPETA (arriba) y ejecute de nuevo "
+                           "esta celda. También puede copiar la ruta en CARPETA_MIS_FOTOS (celda 0.1).")
+    carpeta = Path(carpeta)
+    if not carpeta.is_dir():
+        raise FileNotFoundError(f"No existe la carpeta {carpeta}. Revise la ruta (Drive distingue mayúsculas) o "
+                                "déjela vacía para buscarla.")
+    print("📁 Carpeta de sus fotos:", carpeta)
+    if COPIAR_AL_PROYECTO:
+        md.copiar_fotos(carpeta, R["fotos"], incluir_subcarpetas=INCLUIR_SUBCARPETAS)
+    else:
+        R = md.crear_estructura(CARPETA_PROYECTO, carpeta, verbose=False)   # se leen en su sitio (sólo lectura)
+        FOTOS_EXTERNAS = True
+        fijar_rutas(R)
+    CONFIG_PROYECTO.write_text(json.dumps({"carpeta_mis_fotos": str(carpeta), "copiadas": COPIAR_AL_PROYECTO},
+                                          ensure_ascii=False, indent=2), encoding="utf-8")
+print("Fotos que se analizarán:", CARPETA_FOTOS)
+'''),
+    code('''
+# @title 📤 0.3 Subir fotos desde este computador (sólo si eligió esa opción)
 # @markdown Se abre un botón *Elegir archivos*: seleccione varias fotos o **un .zip con su carpeta**.
 # @markdown Las subcarpetas del zip (p. ej. `Lote 1/`) se anteponen al nombre de cada foto.
 if ORIGEN_FOTOS == "Subir desde este computador":
@@ -822,15 +866,15 @@ if ORIGEN_FOTOS == "Subir desde este computador":
             print("⚠️ El proyecto no está en Drive: las fotos y resultados se borran al cerrar Colab. "
                   "Descargue los resultados al final (etapa 6).")
 else:
-    print("Origen de las fotos:", ORIGEN_FOTOS, "→", CARPETA_FOTOS)
+    print("No se sube nada desde el computador (origen:", ORIGEN_FOTOS + ").")
 '''),
     code('''
-# @title 🔎 0.3 Revisar las fotos
+# @title 🔎 0.4 Revisar las fotos
 CORREGIR_NOMBRES = False  # @param {type:"boolean"}
-# @markdown Renombra archivos con espacios, tildes o ñ (guarda un registro de los cambios).
-# @markdown No se usa con carpetas externas de sólo lectura.
+# @markdown Renombra archivos con espacios, tildes o ñ dentro de `fotos/` del proyecto (guarda un registro).
+# @markdown No actúa sobre fotos leídas desde su carpeta original sin copiar.
 from mildeo.severidad import listar_imagenes
-if CORREGIR_NOMBRES and not CARPETA_FOTOS_EXTERNA:
+if CORREGIR_NOMBRES and not FOTOS_EXTERNAS:
     md.corregir_nombres(CARPETA_FOTOS, aplicar=True, carpeta_registro=R["revision"])
 revision = md.revisar_fotos(CARPETA_FOTOS, R["revision"])
 if len(revision):
@@ -840,11 +884,14 @@ if len(revision):
 no_usables = set(revision.loc[~revision["usable"], "archivo"]) if len(revision) else set()
 fotos = [f for f in listar_imagenes(CARPETA_FOTOS, PATRON) if f.name not in no_usables]
 if not fotos:
-    raise FileNotFoundError(f"No hay fotos utilizables '{PATRON}' en {CARPETA_FOTOS}. "
-                            "Revise la guía docs/GUIA_SUBIR_IMAGENES.md")
+    raise FileNotFoundError(
+        f"No hay fotos '{PATRON}' en {CARPETA_FOTOS}.\\n"
+        "• Si sus fotos están en otra carpeta de Drive: en 0.1 elija 'Una carpeta de mi Google Drive', deje vacía "
+        "CARPETA_MIS_FOTOS y ejecute 0.2 para buscarla.\\n"
+        "• Si son .png, .jpeg o .heic, cambie PATRON (p. ej. '*' para todas).\\n"
+        "• Guía: docs/GUIA_SUBIR_IMAGENES.md")
 md.hoja_de_contacto(fotos, guardar=R["revision"] / "hoja_de_contacto.jpg"); plt.show()
-if not CARPETA_FOTOS_EXTERNA:
-    md.plantilla_metadatos(CARPETA_FOTOS, R["metadatos"], fotos=fotos)
+md.plantilla_metadatos(CARPETA_FOTOS, R["metadatos"], fotos=fotos)
 print(f"\\n✅ {len(fotos)} fotos listas para analizar. Salidas en {CARPETA_SALIDA}")
 '''),
 
@@ -1256,6 +1303,394 @@ for d in sorted(Path(CARPETA_SALIDA).iterdir()):
     if d.is_dir():
         n = sum(1 for _ in d.rglob("*") if _.is_file())
         print(f"  {d.name}/  ({n} archivos)")
+if EN_COLAB and not CARPETA_PROYECTO.startswith("/content/drive"):
+    from google.colab import files
+    files.download(str(zip_base.with_suffix(".zip")))
+'''),
+])
+
+# ---------------------------------------------------------------------------
+# Cuaderno del estudio: tres clases de tejido y escala de 9 vs. 5 clases
+# ---------------------------------------------------------------------------
+_completo = nbf.read(NB / "mildeo_pepino_completo.ipynb", as_version=4)
+ETAPA0 = [nbf.v4.new_code_cell(c.source) for c in _completo.cells
+          if c.cell_type == "code" and c.source.lstrip().startswith(("# @title 🧾 0.1", "# @title 📁 0.2", "# @title 📤 0.3", "# @title 🔎 0.4"))]
+assert len(ETAPA0) == 4
+
+guardar("estudio_tres_clases_9vs5.ipynb", [
+    md(f"""
+# Estudio: escala de tres clases de tejido para el mildeo velloso del pepino — 9 vs. 5 clases
+{insignia("estudio_tres_clases_9vs5.ipynb")}
+
+Cuaderno único del estudio descrito en el documento de diseño:
+
+| Etapa | Qué hace | Salida |
+|---|---|---|
+| 0 | Fotos, revisión y carpeta de salidas | `resultados/00_revision_fotos/` |
+| 1 | Paletas de **tres clases**: sano, clorosis, necrosis (+ fondo) | `01_paletas/` |
+| 2 | Severidad total, clorótica y necrótica; verificación manual | `02_severidad/` |
+| 3 | Escala de **9 clases** y escala de **5 clases anidada** | `03_escala/` |
+| 4 | Validación cruzada: sin escala → 9 / 5 → 5 / 9; equivalencia (TOST) | `04_validacion/` |
+| 5 | La misma construcción y el mismo análisis en **R** (pliman, lme4) | `05_pliman/` |
+| 6 | Resumen | `06_resumen/` |
+
+Con `MODO_EJEMPLO` todo corre con hojas **sintéticas** (severidades verdaderas
+conocidas) y evaluadores **simulados**. Desactívelo para usar sus 160 fotos.
+"""),
+    md("# 0. Configuración, fotos y carpeta de salidas"),
+    CONFIG,
+    *ETAPA0,
+
+    # ---------------------------------------------------------------- 1
+    md("""
+# 1. Paletas de tres clases de tejido
+
+Se toman muestras de **sano**, **clorosis** (amarillo), **necrosis** (café) y
+**fondo**. Las paletas definen qué es cada clase: revise con cuidado los grupos
+de color intermedios (amarillo pardo), que son la frontera clorosis/necrosis.
+"""),
+    code('''
+CONSTRUIR_PALETAS = True  # @param {type:"boolean"}
+N_REFERENCIA = 8          # @param {type:"integer"}
+K = 10                    # @param {type:"integer"}
+BRILLO_NECROSIS = 0.55    # @param {type:"number"}
+# @markdown `BRILLO_NECROSIS`: grupos de síntoma más oscuros que este brillo (0-1) se sugieren como necrosis.
+if CONSTRUIR_PALETAS:
+    coleccion = md.ColectorPaletas(definicion_sintoma=DEFINICION_SINTOMA, enfermedad="velloso")
+    referencia = md.elegir_fotos_referencia(fotos, n=N_REFERENCIA)
+    prueba = [f for f in fotos if f not in referencia]
+    agrupamientos, sugerencias = {}, {}
+    for f in referencia:
+        ag = md.agrupar_colores(f, k=K)
+        agrupamientos[f.stem] = ag
+        sugerencias[f.stem] = ag.sugerir_asignacion(fondo=FONDO, tres_clases=True, brillo_necrosis=BRILLO_NECROSIS)
+        ag.mostrar(sugerencias[f.stem]); plt.show()
+        print(f.stem, sugerencias[f.stem])
+'''),
+    code('''
+# @title Correcciones (copie la línea impresa y cambie los números de grupo)
+CORRECCIONES = {
+    # "hoja_014": {"sano": [3, 4, 5, 6, 7, 8], "clorosis": [1, 2], "necrosis": [0], "fondo": [11], "descartar": [9, 10]},
+}
+EROSION = 2  # @param {type:"integer"}
+CARPETA_RECORTES = ""  # @param {type:"string"}
+# @markdown Recortes de un editor: `sano_*.png`, `clorosis_*.png`, `necrosis_*.png`, `fondo_*.png`.
+if CONSTRUIR_PALETAS:
+    for nombre, ag in agrupamientos.items():
+        coleccion.quitar(origen=nombre)
+        coleccion.agregar_varias(ag.paletas(CORRECCIONES.get(nombre, sugerencias[nombre]), erosion=EROSION),
+                                 origen=nombre, persona=PERSONA, metodo="k-medias")
+    if CARPETA_RECORTES:
+        coleccion.quitar(origen="recortes_editor")
+        coleccion.agregar_varias(md.leer_recortes(CARPETA_RECORTES), origen="recortes_editor", persona=PERSONA, metodo="editor")
+    display(coleccion.resumen())
+'''),
+    code('''
+# @title Unir, limpiar y diagnosticar
+N_POR_FOTO = 3000          # @param {type:"integer"}
+BRILLO_MAX_SANO = 0.95     # @param {type:"number"}
+VARIABLES = "RGB"          # @param ["RGB", "RGB+HSV"]
+if CONSTRUIR_PALETAS:
+    paletas = coleccion.paletas(n_por_origen=N_POR_FOTO)
+    paletas["sano"] = md.filtrar_paleta(paletas["sano"], brillo_max=BRILLO_MAX_SANO)
+    md.mostrar_paletas(paletas); plt.show()
+    diag, _ = md.diagnostico_paletas(paletas, variables=VARIABLES); plt.show()
+    display(diag)
+    print("Matriz de confusión (proporción por fila):"); display(diag.attrs.get("confusion"))
+'''),
+    code('''
+# @title Modelo de tres clases, prueba en fotos nuevas y guardado
+from mildeo.construccion_paletas import paletas_combinadas
+import json, datetime
+if CONSTRUIR_PALETAS:
+    modelo = md.ModeloTresClases(paletas["sano"], paletas["clorosis"], paletas["necrosis"], paletas.get("fondo"),
+                                 variables=VARIABLES)
+    for f in np.random.default_rng(0).choice(prueba, size=min(3, len(prueba)), replace=False):
+        md.mapa_incertidumbre(modelo, f); plt.show()
+        md.medir_severidad(f, modelo).mostrar(); plt.show()
+    todas = {**paletas, **paletas_combinadas(paletas)}
+    for clase, px in todas.items():
+        md.guardar_paleta(px, f"{CARPETA_PALETAS}/{clase}.png")
+    with open(f"{CARPETA_PALETAS}/registro_paletas.json", "w", encoding="utf-8") as fh:
+        json.dump({"fecha": datetime.date.today().isoformat(), "enfermedad": "velloso", "tres_clases": True,
+                   "definicion_sintoma": DEFINICION_SINTOMA, "variables": VARIABLES,
+                   "pixeles_por_clase": {c: int(len(p)) for c, p in todas.items()},
+                   "diagnostico": json.loads(diag.to_json(orient="records")),
+                   "muestras": coleccion.resumen().to_dict("records")}, fh, ensure_ascii=False, indent=2)
+    modelo.guardar(f"{CARPETA_PALETAS}/modelo_segmentacion.npz")
+else:
+    modelo = md.cargar_modelo(f"{CARPETA_PALETAS}/modelo_segmentacion.npz")
+    VARIABLES = modelo.variables
+print(type(modelo).__name__, modelo.precision_entrenamiento())
+print(sorted(os.listdir(CARPETA_PALETAS)))
+'''),
+
+    # ---------------------------------------------------------------- 2
+    md("""
+# 2. Severidad total, clorótica y necrótica
+"""),
+    code('''
+tabla = md.medir_lote(fotos, modelo, max_lado=MAX_LADO, guardar_procesadas=CARPETA_PROCESADAS)
+tabla.to_csv(f"{CARPETA_SEVERIDAD}/severidad.csv", index=False)
+display(tabla[["severidad", "sev_clorosis", "sev_necrosis", "prop_necrosis", "n_lesiones"]].describe().round(2))
+fig, axs = plt.subplots(1, 2, figsize=(12, 4.5))
+axs[0].hist(tabla["severidad"], bins=25, color="0.5", edgecolor="k"); axs[0].set_xlabel("Severidad total (%)"); axs[0].set_ylabel("Hojas")
+axs[1].scatter(tabla["severidad"], tabla["prop_necrosis"], s=14, color="tab:purple")
+axs[1].set_xlabel("Severidad total (%)"); axs[1].set_ylabel("Proporción necrótica de la lesión")
+fig.tight_layout(); plt.show()
+'''),
+    code('''
+# @title Control de calidad (síntomas: clorosis en amarillo, necrosis en morado)
+PAGINA = 1  # @param {type:"integer"}
+proc = sorted(os.listdir(CARPETA_PROCESADAS)); desde = (PAGINA - 1) * 24
+fig, axs = plt.subplots(4, 6, figsize=(18, 12))
+for ax in axs.ravel(): ax.axis("off")
+for ax, p in zip(axs.ravel(), proc[desde:desde + 24]):
+    nombre = p[5:-4]; f = tabla[tabla.imagen == nombre]
+    ax.imshow(Image.open(f"{CARPETA_PROCESADAS}/{p}"))
+    if len(f): ax.set_title(f"{nombre}\\n{f.severidad.iloc[0]:.1f}% (C {f.sev_clorosis.iloc[0]:.1f} / N {f.sev_necrosis.iloc[0]:.1f})", fontsize=8)
+fig.tight_layout(); plt.show()
+print(f"Página {PAGINA} de {int(np.ceil(len(proc) / 24))}")
+'''),
+    code('''
+EXCLUIR = []   # p. ej. ["hoja_012"]
+tabla_ok = tabla[~tabla["imagen"].isin(EXCLUIR)].copy()
+if "error" in tabla_ok:
+    tabla_ok = tabla_ok[tabla_ok["error"].isna()]
+tabla_ok.to_csv(f"{CARPETA_SEVERIDAD}/severidad_revisada.csv", index=False)
+print(len(tabla_ok), "hojas válidas")
+'''),
+    md("""
+## 2.1 Verificación contra la delineación manual
+
+Delinee a mano las tres clases en ~15 hojas (ImageJ o GIMP) y anote en
+`02_severidad/delineacion_manual.csv` las columnas
+`imagen, sev_total_manual, sev_clorosis_manual, sev_necrosis_manual`.
+En `MODO_EJEMPLO` se usa la severidad verdadera de las hojas sintéticas.
+"""),
+    code('''
+ruta_manual = f"{CARPETA_SEVERIDAD}/delineacion_manual.csv"
+if MODO_EJEMPLO:
+    manual = pd.read_csv(EJEMPLO_REAL).rename(columns={"hoja": "imagen", "real": "sev_total_manual",
+                                                      "real_clorosis": "sev_clorosis_manual", "real_necrosis": "sev_necrosis_manual"})
+elif os.path.exists(ruta_manual):
+    manual = pd.read_csv(ruta_manual)
+else:
+    manual = None
+    pd.DataFrame(columns=["imagen", "sev_total_manual", "sev_clorosis_manual", "sev_necrosis_manual"]).to_csv(ruta_manual, index=False)
+    print("Se creó la plantilla", ruta_manual, "— complétela y vuelva a ejecutar esta celda.")
+if manual is not None and len(manual):
+    comp = tabla_ok.merge(manual, on="imagen")
+    verif = pd.DataFrame({c: md.lin_ccc(comp[f"{m}_manual"], comp[a]) for c, m, a in
+                          [("total", "sev_total", "severidad"), ("clorosis", "sev_clorosis", "sev_clorosis"),
+                           ("necrosis", "sev_necrosis", "sev_necrosis")]}).T[["n", "rho_c", "r", "Cb", "EAM"]].round(3)
+    verif.to_csv(f"{CARPETA_SEVERIDAD}/verificacion_manual.csv"); display(verif)
+    print("Criterio: rho_c ≥ 0.95 en cada componente.")
+'''),
+
+    # ---------------------------------------------------------------- 3
+    md("""
+# 3. Escalas de 9 clases y de 5 clases (anidada)
+
+9 niveles entre el mínimo y el máximo observados (≈40 % geométricos bajo 10 %,
+el resto lineales). La escala de 5 clases usa los diagramas 1, 3, 5, 7 y 9:
+las mismas fotos, para aislar el efecto del número de clases.
+"""),
+    code('''
+N_MAYOR = 9                      # @param {type:"integer"}
+POSICIONES_MENOR = "1, 3, 5, 7, 9"  # @param {type:"string"}
+candidatas = tabla_ok[tabla_ok["severidad"] > 0]
+smin, smax = candidatas["severidad"].min(), candidatas["severidad"].max()
+niveles_obj = md.niveles_n(smin, smax, N_MAYOR)
+print(f"Severidad observada {smin:.2f}–{smax:.2f} % → niveles objetivo: {niveles_obj}")
+s9 = md.seleccionar_por_niveles(candidatas, niveles_obj)
+display(s9[["nivel_objetivo", "imagen", "severidad", "sev_clorosis", "sev_necrosis", "diferencia", "aceptable"]])
+if not s9["aceptable"].all():
+    print("⚠️ Hay niveles sin hoja cercana: amplíe el rango con más fotos o ajuste los niveles.")
+'''),
+    code('''
+# @title Reemplazos (opcional), escala menor y dibujo
+REEMPLAZOS = {}   # {"hoja_elegida": "hoja_que_la_reemplaza"}
+for vieja, nueva in REEMPLAZOS.items():
+    fila = candidatas[candidatas["imagen"] == nueva].iloc[0]
+    i = s9.index[s9["imagen"] == vieja][0]
+    for col in fila.index:
+        s9.loc[i, col] = fila[col]
+s9 = s9.sort_values("severidad").reset_index(drop=True)
+s5 = md.subescala(s9, [int(x) - 1 for x in POSICIONES_MENOR.split(",")])
+niveles9, niveles5 = list(s9["severidad"]), list(s5["severidad"])   # cada clase = severidad medida de su diagrama
+tabla_niveles = pd.concat([s9.assign(escala=str(len(s9)), clase=range(1, len(s9) + 1)),
+                           s5.assign(escala=str(len(s5)), clase=range(1, len(s5) + 1))])
+tabla_niveles = tabla_niveles.rename(columns={"severidad": "nivel"})[["escala", "clase", "nivel", "imagen", "sev_clorosis", "sev_necrosis"]]
+tabla_niveles.to_csv(f"{CARPETA_ESCALA}/niveles.csv", index=False)
+display(tabla_niveles.round(2))
+for sel, n in ((s9, len(s9)), (s5, len(s5))):
+    for estilo in ("original", "clases", "esquema"):
+        md.dibujar_escala(sel, modelo, estilo=estilo, ncol=5, numerar=True, max_lado=MAX_LADO,
+                          titulo=f"Mildeo velloso del pepino — escala de {n} clases",
+                          guardar=f"{CARPETA_ESCALA}/escala_{n}_clases_{estilo}")
+        if estilo == "original":
+            plt.show()
+        else:
+            plt.close()
+print(sorted(os.listdir(CARPETA_ESCALA)))
+'''),
+
+    # ---------------------------------------------------------------- 4
+    md("""
+# 4. Validación: diseño cruzado y equivalencia 9 vs. 5
+
+1. Sesión 0 sin escala → periodo 1 (grupo A: 9 clases; B: 5) → periodo 2 (cruzado).
+2. Cada evaluador anota la **clase** y la **severidad en %**.
+3. Equivalencia con TOST pareado por evaluador (márgenes fijados de antemano)
+   y modelo mixto del error absoluto.
+"""),
+    code('''
+# @title 4.1 Preparar las sesiones
+N_VALIDACION = 50     # @param {type:"integer"}
+N_EVALUADORES = 30    # @param {type:"integer"}
+pool = tabla_ok[~tabla_ok["imagen"].isin(s9["imagen"])].sort_values("severidad")
+idx = np.unique(np.round(np.linspace(0, len(pool) - 1, min(N_VALIDACION, len(pool)))).astype(int))
+hojas_val = pool.iloc[idx]
+evaluadores = [f"E{i:02d}" for i in range(1, N_EVALUADORES + 1)]
+asignacion = md.preparar_estudio_cruzado(hojas_val["ruta"], CARPETA_VALIDACION, evaluadores,
+                                         escalas=(str(len(s9)), str(len(s5))))
+display(asignacion.groupby(["grupo", "secuencia"]).size().rename("evaluadores"))
+print(len(hojas_val), "hojas de validación;", "sesiones en", CARPETA_VALIDACION)
+'''),
+    code('''
+# @title 4.2 Potencia de la prueba de equivalencia
+DE_PILOTO = 0.06   # @param {type:"number"}
+# @markdown DE de la diferencia de rho_c (escala menor − mayor) por evaluador, estimada en el piloto.
+MARGEN_RHO = 0.05  # @param {type:"number"}
+pot = pd.DataFrame([{"evaluadores": n, "dif_real_0": md.potencia_equivalencia(n, DE_PILOTO, MARGEN_RHO, 0.0, n_sim=2000),
+                     "dif_real_0.02": md.potencia_equivalencia(n, DE_PILOTO, MARGEN_RHO, 0.02, n_sim=2000)}
+                    for n in (10, 15, 20, 25, 30, 40)])
+display(pot.round(2))
+'''),
+    code('''
+# @title 4.3 Estimaciones de los evaluadores
+if MODO_EJEMPLO:
+    from mildeo.sinteticas import simular_estudio_9_5
+    reales = pd.read_csv(EJEMPLO_REAL)
+    reales = reales[reales["hoja"].isin(hojas_val["imagen"])]
+    estimaciones = simular_estudio_9_5(reales, niveles9, niveles5, n_evaluadores=N_EVALUADORES)
+    print("⚠️ Estimaciones SIMULADAS (modo ejemplo).")
+else:
+    reales = hojas_val.rename(columns={"imagen": "hoja", "severidad": "real"})[["hoja", "real"]]
+    estimaciones = md.leer_estudio_cruzado(CARPETA_VALIDACION)
+    print(len(estimaciones), "estimaciones leídas;", estimaciones.groupby("sesion").size().to_dict())
+hay_datos = len(estimaciones) > 0 and estimaciones["sesion"].nunique() >= 2
+if hay_datos:   # archivos para el análisis en R (etapa 5)
+    estimaciones.to_csv(f"{CARPETA_VALIDACION}/estimaciones.csv", index=False)
+    reales.to_csv(f"{CARPETA_VALIDACION}/reales.csv", index=False)
+    tabla_niveles[["escala", "clase", "nivel"]].to_csv(f"{CARPETA_VALIDACION}/niveles.csv", index=False)
+else:
+    print("Aún no hay datos suficientes: realice las sesiones, llene los registros y vuelva a ejecutar.")
+'''),
+    code('''
+# @title 4.4 Exactitud, efecto de la escala y equivalencia
+from mildeo.validacion import resumen_sesiones, graficar_concordancia, modelo_mixto_error, equivalencia_desde_modelo
+E9, E5 = f"{len(s9)}_clases", f"{len(s5)}_clases"
+if hay_datos:
+    tab = md.evaluar_evaluadores(estimaciones, reales)
+    tab.round(4).to_csv(f"{CARPETA_VALIDACION}/estadisticos_por_evaluador.csv", index=False)
+    display(resumen_sesiones(tab))
+    for s in (E9, E5):
+        print(f"Sin escala vs. {s}"); display(md.comparar_sesiones(tab, "0_sin_escala", s).round(4))
+    equiv = md.comparar_escalas(tab, E9, E5, margenes={"rho_c": MARGEN_RHO, "r": 0.05, "Cb": 0.03, "EAM": 1.0})
+    equiv.round(4).to_csv(f"{CARPETA_VALIDACION}/equivalencia_9_vs_5.csv", index=False)
+    print(f"Equivalencia {E9} vs {E5} (TOST pareado; IC 90 % dentro de ±margen):")
+    display(equiv[["estadistico", f"media_{E9}", f"media_{E5}", "diferencia_media", "ic_90_inf", "ic_90_sup",
+                   "margen", "p_tost", "equivalentes"]].round(4))
+    graficar_concordancia(estimaciones, reales, orden_sesiones=["0_sin_escala", E9, E5]).savefig(
+        f"{CARPETA_VALIDACION}/concordancia.png", dpi=200); plt.show()
+'''),
+    code('''
+# @title 4.5 Modelo mixto del error absoluto (diseño cruzado)
+if hay_datos:
+    con_escala = estimaciones[estimaciones["sesion"] != "0_sin_escala"]
+    ajuste = modelo_mixto_error(con_escala, reales)
+    print(ajuste.summary())
+    termino = [t for t in ajuste.params.index if t.startswith("C(escala)")][0]
+    eq_m = equivalencia_desde_modelo(ajuste, termino, margen=1.0)
+    print("Equivalencia del EAM (margen ±1 punto):", eq_m)
+    print("Nota: con efectos cruzados statsmodels puede avisar 'Converged: No'; los coeficientes se "
+          "confirman con lme4 en R (etapa 5), que es el ajuste de referencia.")
+'''),
+    code('''
+# @title 4.6 Evaluación por clases (ordinal) y confiabilidad
+if hay_datos and estimaciones["clase"].notna().any():
+    niveles_por_escala = {str(len(s9)): niveles9, str(len(s5)): niveles5}
+    cl = md.evaluar_clases(estimaciones, reales, niveles_por_escala)
+    cl.round(4).to_csv(f"{CARPETA_VALIDACION}/evaluacion_por_clases.csv", index=False)
+    display(cl.groupby("escala")[["acierto_exacto", "acierto_mas_menos_1", "kappa_cuadratico", "rho_c_clase"]].agg(["mean", "std"]).round(3))
+    print("Kappa NO se compara entre escalas (depende del número de clases). Equivalencia de rho_c de la clase convertida a %:")
+    a = cl[cl.escala == str(len(s9))].set_index("evaluador")["rho_c_clase"]
+    b = cl[cl.escala == str(len(s5))].set_index("evaluador")["rho_c_clase"]
+    comunes = a.index.intersection(b.index)
+    print(md.prueba_equivalencia_pareada(a[comunes], b[comunes], MARGEN_RHO))
+    conf = pd.DataFrame([{"sesion": s, "ICC(2,1)": md.icc_2_1(estimaciones, s)} for s in sorted(estimaciones.sesion.unique())])
+    conf.to_csv(f"{CARPETA_VALIDACION}/confiabilidad.csv", index=False); display(conf.round(3))
+'''),
+
+    # ---------------------------------------------------------------- 5
+    md("""
+# 5. Construcción y análisis en R (pliman y lme4)
+
+Se ejecutan, desde este cuaderno (vía `rpy2`), los scripts
+`R/escala_tres_clases_pliman.R` (dos corridas de `measure_disease()`, niveles,
+selección y dibujo de las escalas) y `R/analisis_validacion.R` (Lin, TOST,
+kappa y `lme4::lmer`). La primera vez instala los paquetes (varios minutos).
+También puede correr los scripts en RStudio con las mismas carpetas.
+"""),
+    code('''
+CONSTRUIR_EN_R = False   # @param {type:"boolean"}
+ANALIZAR_EN_R = False    # @param {type:"boolean"}
+PATRON_PLIMAN = "hoja"   # @param {type:"string"}
+if CONSTRUIR_EN_R or ANALIZAR_EN_R:
+    try:
+        import rpy2.robjects as ro
+    except ImportError:
+        %pip install -q rpy2
+        import rpy2.robjects as ro
+    ro.r('options(repos = "https://cloud.r-project.org")')
+if CONSTRUIR_EN_R:
+    ro.r('if (!requireNamespace("pliman", quietly = TRUE)) install.packages("pliman")')
+    ro.r('source("R/escala_tres_clases_pliman.R")')
+    ro.r(f'sev <- medir_tres_clases_pliman("{CARPETA_FOTOS}", "{CARPETA_PALETAS}", patron = "{PATRON_PLIMAN}", salida = "{CARPETA_PLIMAN}")')
+    ro.r(f'n9 <- niveles_n(min(sev$sev_total[sev$sev_total > 0]), max(sev$sev_total), {len(s9)}); s9 <- seleccionar_por_niveles(sev[sev$sev_total > 0, ], n9); s5 <- subescala(s9)')
+    ro.r(f'dibujar_escala_r(s9, "{CARPETA_FOTOS}", "{CARPETA_PLIMAN}/escala_9_clases_R.png")')
+    ro.r(f'dibujar_escala_r(s5, "{CARPETA_FOTOS}", "{CARPETA_PLIMAN}/escala_5_clases_R.png", ncol = 5)')
+    ro.r(f'write.csv(comparar_con_python(sev, "{CARPETA_SEVERIDAD}/severidad.csv"), "{CARPETA_PLIMAN}/concordancia_python_R.csv")')
+    print(pd.read_csv(f"{CARPETA_PLIMAN}/concordancia_python_R.csv", index_col=0).round(4))
+    s9_r = list(ro.r("s9$imagen"))
+    print("Mismas hojas en la escala de 9 (Python vs R):", s9_r == list(s9["imagen"]), s9_r)
+if ANALIZAR_EN_R and hay_datos:
+    ro.r('if (!requireNamespace("lme4", quietly = TRUE)) install.packages("lme4")')
+    ro.r('source("R/analisis_validacion.R")')
+    ro.r(f'res <- analizar_validacion("{CARPETA_VALIDACION}/estimaciones.csv", "{CARPETA_VALIDACION}/reales.csv", "{CARPETA_VALIDACION}/niveles.csv")')
+    ro.r(f'write.csv(res$equivalencia, "{CARPETA_PLIMAN}/equivalencia_R.csv", row.names = FALSE)')
+    print(pd.read_csv(f"{CARPETA_PLIMAN}/equivalencia_R.csv").round(4))
+    print(ro.r("round(lme4::fixef(res$modelo), 4)"))
+'''),
+
+    # ---------------------------------------------------------------- 6
+    md("# 6. Resumen"),
+    code('''
+from mildeo.proyecto import escribir_resumen
+info = {"Fotos analizadas": len(tabla_ok), "Definición de síntoma": DEFINICION_SINTOMA,
+        "Severidad total mín–máx (%)": f"{tabla_ok.severidad.min():.2f}–{tabla_ok.severidad.max():.2f}",
+        "Escala de 9 clases (%)": ", ".join(f"{v:.1f}" for v in niveles9),
+        "Escala de 5 clases (%)": ", ".join(f"{v:.1f}" for v in niveles5)}
+if hay_datos:
+    for _, f in equiv.iterrows():
+        info[f"Equivalencia {f.estadistico}"] = (f"dif {f.diferencia_media:+.3f} [IC90 {f.ic_90_inf:+.3f}; {f.ic_90_sup:+.3f}], "
+                                                 f"margen ±{f.margen} → {'equivalentes' if f.equivalentes else 'NO equivalentes'}")
+print(open(escribir_resumen(R, info), encoding="utf-8").read())
+zip_base = R["resumen"] / "resultados_estudio"
+tmp = shutil.make_archive("/tmp/resultados_estudio", "zip", root_dir=CARPETA_SALIDA)
+shutil.move(tmp, zip_base.with_suffix(".zip"))
 if EN_COLAB and not CARPETA_PROYECTO.startswith("/content/drive"):
     from google.colab import files
     files.download(str(zip_base.with_suffix(".zip")))

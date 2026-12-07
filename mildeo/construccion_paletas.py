@@ -36,8 +36,9 @@ from scipy import ndimage as ndi
 from .indices import _hsv, calcular_indice
 from .paletas import guardar_paleta, leer_paleta, _a_float
 
-CLASES = ("sano", "sintoma", "fondo")
-COLOR_CLASE = {"sano": "tab:green", "sintoma": "tab:orange", "fondo": "tab:blue", "descartar": "tab:gray"}
+CLASES = ("sano", "sintoma", "fondo", "clorosis", "necrosis")
+COLOR_CLASE = {"sano": "tab:green", "sintoma": "tab:orange", "fondo": "tab:blue", "descartar": "tab:gray",
+               "clorosis": "goldenrod", "necrosis": "tab:purple"}
 
 
 # ---------------------------------------------------------------------------
@@ -109,7 +110,8 @@ class Agrupamiento:
             "GLI": gli.round(3),
         })
 
-    def sugerir_asignacion(self, fondo: str = "azul", enfermedad: str = "velloso") -> Dict[str, List[int]]:
+    def sugerir_asignacion(self, fondo: str = "azul", enfermedad: str = "velloso",
+                           tres_clases: bool = False, brillo_necrosis: float = 0.55) -> Dict[str, List[int]]:
         """Propone qué grupos son sano, síntoma, fondo o "descartar" (¡revísela siempre!).
 
         "descartar" agrupa colores de transición (borde entre hoja y fondo) que
@@ -119,9 +121,15 @@ class Agrupamiento:
         bajo; el blanco, brillo alto y saturación baja. El tejido sano es verde
         (GLI alto). Lo demás es síntoma: amarillo/café en mildeo velloso, o
         blanco grisáceo en oídio.
+
+        Con ``tres_clases=True`` (mildeo velloso) el síntoma se divide en
+        **clorosis** (amarillo, brillo ≥ ``brillo_necrosis``) y **necrosis**
+        (café, más oscuro). Los grupos intermedios (amarillo pardo) son los que
+        más conviene revisar a mano.
         """
         t = self.tabla()
-        asign = {c: [] for c in CLASES}
+        claves = ("sano", "clorosis", "necrosis", "fondo") if tres_clases else ("sano", "sintoma", "fondo")
+        asign = {c: [] for c in claves}
         asign["descartar"] = []
         for _, f in t.iterrows():
             R, G, B, v, s, gli = f.R / 255, f.G / 255, f.B / 255, f.brillo, f.saturacion, f.GLI
@@ -152,6 +160,8 @@ class Agrupamiento:
                 clase = "sano" if G >= R else "descartar"
             else:
                 clase = "sintoma"
+            if tres_clases and clase == "sintoma":
+                clase = "necrosis" if v < brillo_necrosis else "clorosis"
             asign[clase].append(int(f.grupo))
         return asign
 
@@ -353,10 +363,16 @@ class ColectorPaletas:
         return salida
 
     def guardar(self, carpeta: Union[str, Path], n_por_origen: Optional[int] = 3000) -> Dict[str, Path]:
-        """Guarda sano.png, sintoma.png, fondo.png y ``registro_paletas.json``."""
+        """Guarda una paleta PNG por clase y ``registro_paletas.json``.
+
+        Con tres clases (clorosis y necrosis) guarda además ``sintoma.png``
+        (clorosis + necrosis) y ``sano_y_clorosis.png``, que permiten medir en
+        R/pliman la severidad total y la necrótica con dos corridas de
+        ``measure_disease()``."""
         carpeta = Path(carpeta)
         carpeta.mkdir(parents=True, exist_ok=True)
         pal = self.paletas(n_por_origen=n_por_origen)
+        pal = {**pal, **paletas_combinadas(pal)}
         rutas = {c: guardar_paleta(px, carpeta / f"{c}.png") for c, px in pal.items()}
         registro = {
             "fecha": date.today().isoformat(),
@@ -368,6 +384,15 @@ class ColectorPaletas:
         (carpeta / "registro_paletas.json").write_text(json.dumps(registro, ensure_ascii=False, indent=2),
                                                      encoding="utf-8")
         return rutas
+
+
+def paletas_combinadas(paletas: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    """Con paletas de clorosis y necrosis, construye ``sintoma`` (unión) y
+    ``sano_y_clorosis`` para el método de dos corridas en pliman."""
+    if "clorosis" in paletas and "necrosis" in paletas:
+        return {"sintoma": np.vstack([paletas["clorosis"], paletas["necrosis"]]),
+                "sano_y_clorosis": np.vstack([paletas["sano"], paletas["clorosis"]])}
+    return {}
 
 
 def leer_recortes(carpeta: Union[str, Path]) -> Dict[str, np.ndarray]:
@@ -422,7 +447,10 @@ def muestra_paleta(pixeles: np.ndarray, lado: int = 80, semilla: int = 1) -> np.
 
 def mostrar_paletas(paletas: Dict[str, np.ndarray], figsize=(10, 3.6)):
     """Muestrario de las paletas, con el número de píxeles de cada una."""
-    clases = [c for c in CLASES if c in paletas]
+    orden = ("sano", "clorosis", "necrosis", "sintoma", "fondo")
+    clases = [c for c in orden if c in paletas]
+    if "clorosis" in paletas and "necrosis" in paletas:
+        clases = [c for c in clases if c != "sintoma"]
     fig, axs = plt.subplots(1, len(clases), figsize=figsize)
     axs = np.atleast_1d(axs)
     for ax, c in zip(axs, clases):
@@ -471,17 +499,34 @@ def diagnostico_paletas(paletas: Dict[str, np.ndarray], variables: str = "RGB", 
         filas.append({"modelo": nombre, "exactitud_cv": round(float((pred == y).mean()), 4),
                       f"acierto_{etiquetas[0]}": round(acierto0, 4), f"acierto_{etiquetas[1]}": round(acierto1, 4)})
 
-    if "sano" in sub and "sintoma" in sub:
+    tres = "clorosis" in sub and "necrosis" in sub
+    confusion = None
+    if tres:
+        clases_t = ("sano", "clorosis", "necrosis")
+        X = _caracteristicas(np.vstack([sub[c] for c in clases_t]), variables)
+        y = np.concatenate([np.full(len(sub[c]), i) for i, c in enumerate(clases_t)])
+        pred = cross_val_predict(LogisticRegression(C=1e4, max_iter=5000), X, y, cv=cv)
+        fila = {"modelo": "sano / clorosis / necrosis", "exactitud_cv": round(float((pred == y).mean()), 4)}
+        for i, c in enumerate(clases_t):
+            fila[f"acierto_{c}"] = round(float((pred[y == i] == i).mean()), 4)
+        filas.append(fila)
+        confusion = pd.crosstab(pd.Series([clases_t[i] for i in y], name="real"),
+                                pd.Series([clases_t[i] for i in pred], name="predicha"), normalize="index").round(3)
+        evaluar("sano vs. síntoma", sub["sano"], np.vstack([sub["clorosis"], sub["necrosis"]]), ("sano", "sintoma"))
+    elif "sano" in sub and "sintoma" in sub:
         evaluar("sano vs. síntoma", sub["sano"], sub["sintoma"], ("sano", "sintoma"))
     if "fondo" in sub and "sano" in sub:
-        hoja = np.vstack([sub["sano"], sub.get("sintoma", np.empty((0, 3)))])
-        evaluar("fondo vs. hoja", sub["fondo"], hoja, ("fondo", "hoja"))
+        partes = [sub["sano"]] + ([sub["clorosis"], sub["necrosis"]] if tres else [sub.get("sintoma", np.empty((0, 3)))])
+        evaluar("fondo vs. hoja", sub["fondo"], np.vstack(partes), ("fondo", "hoja"))
     tabla = pd.DataFrame(filas)
+    if confusion is not None:
+        tabla.attrs["confusion"] = confusion   # matriz de confusión: tabla.attrs["confusion"]
 
     fig = None
     if graficar:
         fig, axs = plt.subplots(1, 3, figsize=(15, 4.4))
-        for c in [c for c in ("fondo", "sano", "sintoma") if c in sub]:
+        visibles = ("fondo", "sano", "clorosis", "necrosis") if tres else ("fondo", "sano", "sintoma")
+        for c in [c for c in visibles if c in sub]:
             px = sub[c][: min(1500, len(sub[c]))]
             h, s, v = _hsv(px[:, 0], px[:, 1], px[:, 2])
             axs[0].scatter(px[:, 0], px[:, 1], s=3, alpha=0.35, color=COLOR_CLASE[c], label=c)

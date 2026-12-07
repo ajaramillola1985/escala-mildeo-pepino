@@ -444,3 +444,85 @@ def escribir_resumen(rutas: Dict[str, Path], texto: Dict[str, object]) -> Path:
     destino = rutas["resumen"] / "resumen.txt"
     destino.write_text("\n".join(lineas), encoding="utf-8")
     return destino
+
+
+# ---------------------------------------------------------------------------
+# encontrar y vincular la carpeta de fotos en Google Drive
+# ---------------------------------------------------------------------------
+
+RAICES_DRIVE = ("/content/drive/MyDrive", "/content/drive/Shareddrives", "/content/drive/.shortcut-targets-by-id")
+
+
+def buscar_carpetas_de_fotos(raices: Iterable[Union[str, Path]] = RAICES_DRIVE, profundidad: int = 4,
+                             min_fotos: int = 3, limite_segundos: float = 120,
+                             excluir: Iterable[str] = ("resultados", "procesadas", "1_sin_escala", "2_con_escala",
+                                                       "3_con_escala", "0_sin_escala", "periodo_1", "periodo_2")
+                             ) -> pd.DataFrame:
+    """Recorre Google Drive (ya montado) y lista las carpetas que contienen fotos.
+
+    Devuelve una tabla con el número de la carpeta, la ruta completa, cuántas
+    imágenes tiene (por extensión), su tamaño y tres nombres de ejemplo,
+    ordenada por número de fotos. Se omiten las carpetas de resultados del
+    propio proyecto. En unidades muy grandes la búsqueda se detiene a los
+    ``limite_segundos`` y lo avisa.
+    """
+    import os
+    import time
+    t0 = time.time()
+    excluir = {e.lower() for e in excluir}
+    filas, cortado = [], False
+    for raiz in raices:
+        raiz = Path(raiz)
+        if not raiz.exists():
+            continue
+        base = len(raiz.parts)
+        for dirpath, dirnames, filenames in os.walk(raiz):
+            if time.time() - t0 > limite_segundos:
+                cortado = True
+                break
+            nivel = len(Path(dirpath).parts) - base
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d.lower() not in excluir)
+            if nivel >= profundidad:
+                dirnames[:] = []
+            imgs = [f for f in filenames if Path(f).suffix.lower() in EXT_IMAGEN | EXT_HEIC and not f.startswith(".")]
+            if len(imgs) >= min_fotos:
+                try:
+                    mb = sum(os.path.getsize(os.path.join(dirpath, f)) for f in imgs[:400]) / 1e6
+                except OSError:
+                    mb = float("nan")
+                filas.append({"carpeta": dirpath, "fotos": len(imgs), "MB_aprox": round(mb, 0),
+                              "ejemplos": ", ".join(sorted(imgs)[:3])})
+    t = pd.DataFrame(filas, columns=["carpeta", "fotos", "MB_aprox", "ejemplos"])
+    t = t.sort_values("fotos", ascending=False).reset_index(drop=True)
+    t.index = t.index + 1
+    t.index.name = "numero"
+    if cortado:
+        print(f"⚠️ La búsqueda se detuvo a los {limite_segundos:.0f} s: si no ve su carpeta, escriba su ruta.")
+    return t
+
+
+def copiar_fotos(origen: Union[str, Path], destino: Union[str, Path], patron: str = "*",
+                 incluir_subcarpetas: bool = False) -> list:
+    """Copia las imágenes de ``origen`` a ``destino`` (la carpeta ``fotos/`` del
+    proyecto) sin modificar ni borrar los originales. No vuelve a copiar las
+    que ya están (mismo nombre y tamaño). Con ``incluir_subcarpetas`` antepone
+    el nombre de la subcarpeta al de la foto (``Lote 1_IMG_0001.jpg``)."""
+    import fnmatch
+    origen, destino = Path(origen), Path(destino)
+    destino.mkdir(parents=True, exist_ok=True)
+    archivos = origen.rglob("*") if incluir_subcarpetas else origen.iterdir()
+    copiadas = []
+    for f in sorted(archivos):
+        if not f.is_file() or f.name.startswith(".") or f.suffix.lower() not in EXT_IMAGEN | EXT_HEIC:
+            continue
+        if not fnmatch.fnmatch(f.name.lower(), patron.lower()) and f.suffix.lower() not in EXT_HEIC:
+            continue
+        rel = f.relative_to(origen)
+        nombre = "_".join(rel.parts) if incluir_subcarpetas and len(rel.parts) > 1 else f.name
+        d = destino / nombre
+        if d.exists() and d.stat().st_size == f.stat().st_size:
+            continue
+        shutil.copy2(f, _destino_libre(d))
+        copiadas.append(d)
+    print(f"{len(copiadas)} fotos copiadas a {destino}")
+    return copiadas

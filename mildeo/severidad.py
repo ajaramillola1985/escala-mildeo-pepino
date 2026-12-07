@@ -51,6 +51,23 @@ class ResultadoSeveridad:
     imagen: Optional[np.ndarray] = field(default=None, repr=False)
     hoja: Optional[np.ndarray] = field(default=None, repr=False)
     sintoma: Optional[np.ndarray] = field(default=None, repr=False)
+    # sólo con ModeloTresClases:
+    area_clorosis_px: Optional[int] = None
+    area_necrosis_px: Optional[int] = None
+    clorosis: Optional[np.ndarray] = field(default=None, repr=False)
+    necrosis: Optional[np.ndarray] = field(default=None, repr=False)
+
+    @property
+    def tres_clases(self) -> bool:
+        return self.area_necrosis_px is not None
+
+    @property
+    def severidad_clorosis(self) -> Optional[float]:
+        return 100.0 * self.area_clorosis_px / self.area_hoja_px if self.tres_clases and self.area_hoja_px else None
+
+    @property
+    def severidad_necrosis(self) -> Optional[float]:
+        return 100.0 * self.area_necrosis_px / self.area_hoja_px if self.tres_clases and self.area_hoja_px else None
 
     @property
     def area_sana_px(self) -> int:
@@ -66,6 +83,12 @@ class ResultadoSeveridad:
             "n_lesiones": self.n_lesiones,
             "area_media_lesion_px": round(self.area_media_lesion_px, 1),
         }
+        if self.tres_clases:
+            d["sev_clorosis"] = round(self.severidad_clorosis, 3)
+            d["sev_necrosis"] = round(self.severidad_necrosis, 3)
+            d["prop_necrosis"] = round(self.area_necrosis_px / self.area_sintoma_px, 3) if self.area_sintoma_px else None
+            d["area_clorosis_px"] = self.area_clorosis_px
+            d["area_necrosis_px"] = self.area_necrosis_px
         if self.px_por_cm:
             c = self.px_por_cm ** 2
             d["area_hoja_cm2"] = round(self.area_hoja_px / c, 3)
@@ -76,17 +99,29 @@ class ResultadoSeveridad:
 
     def recorte(self, margen: int = 10):
         """Devuelve (imagen, hoja, síntoma) recortados al rectángulo de la hoja."""
+        sl = self._caja(margen)
+        return (self.imagen[sl], self.hoja[sl], self.sintoma[sl])
+
+    def _caja(self, margen: int = 10):
         ys, xs = np.nonzero(self.hoja)
         y0, y1 = max(ys.min() - margen, 0), min(ys.max() + margen + 1, self.hoja.shape[0])
         x0, x1 = max(xs.min() - margen, 0), min(xs.max() + margen + 1, self.hoja.shape[1])
-        return (self.imagen[y0:y1, x0:x1], self.hoja[y0:y1, x0:x1], self.sintoma[y0:y1, x0:x1])
+        return (slice(y0, y1), slice(x0, x1))
+
+    def recortado(self, margen: int = 10) -> "ResultadoSeveridad":
+        """Copia del resultado recortada al rectángulo de la hoja (conserva las clases)."""
+        from dataclasses import replace
+        sl = self._caja(margen)
+        cortar = lambda a: None if a is None else a[sl]
+        return replace(self, imagen=cortar(self.imagen), hoja=cortar(self.hoja), sintoma=cortar(self.sintoma),
+                       clorosis=cortar(self.clorosis), necrosis=cortar(self.necrosis))
 
     def mostrar(self, **kw):
         from .visualizacion import mostrar_resultado
         return mostrar_resultado(self, **kw)
 
 
-def _resultado(nombre, img, hoja, sint, ruta, px_por_cm, conservar):
+def _resultado(nombre, img, hoja, sint, ruta, px_por_cm, conservar, clor=None, necro=None):
     area_hoja = int(hoja.sum())
     area_sint = int(sint.sum())
     sev = 100.0 * area_sint / area_hoja if area_hoja else float("nan")
@@ -98,6 +133,10 @@ def _resultado(nombre, img, hoja, sint, ruta, px_por_cm, conservar):
         imagen=img if conservar else None,
         hoja=hoja if conservar else None,
         sintoma=sint if conservar else None,
+        area_clorosis_px=None if clor is None else int(clor.sum()),
+        area_necrosis_px=None if necro is None else int(necro.sum()),
+        clorosis=clor if (conservar and clor is not None) else None,
+        necrosis=necro if (conservar and necro is not None) else None,
     )
 
 
@@ -132,10 +171,15 @@ def medir_severidad(
         if img.max() > 1.0 + 1e-9:
             img = img / 255.0
         nombre = nombre or "imagen"
-    hoja, sint = modelo.segmentar(img)
+    clor = necro = None
+    if hasattr(modelo, "segmentar_clases"):          # ModeloTresClases
+        hoja, clor, necro = modelo.segmentar_clases(img)
+        sint = clor | necro
+    else:
+        hoja, sint = modelo.segmentar(img)
 
     if not por_hoja:
-        return _resultado(nombre, img, hoja, sint, ruta, px_por_cm, conservar_imagenes)
+        return _resultado(nombre, img, hoja, sint, ruta, px_por_cm, conservar_imagenes, clor, necro)
 
     etiquetas, n = ndi.label(hoja)
     objetos = ndi.find_objects(etiquetas)
@@ -145,7 +189,8 @@ def medir_severidad(
         sl = objetos[i]
         h = etiquetas[sl] == (i + 1)
         resultados.append(
-            _resultado(f"{nombre}_hoja{k}", img[sl], h, sint[sl] & h, ruta, px_por_cm, conservar_imagenes)
+            _resultado(f"{nombre}_hoja{k}", img[sl], h, sint[sl] & h, ruta, px_por_cm, conservar_imagenes,
+                       None if clor is None else clor[sl] & h, None if necro is None else necro[sl] & h)
         )
     return resultados
 
@@ -175,7 +220,7 @@ def medir_lote(
     max_lado: Optional[int] = 1600,
     px_por_cm: Optional[float] = None,
     guardar_procesadas: Optional[Union[str, Path]] = None,
-    estilo_procesada: str = "color",
+    estilo_procesada: Optional[str] = None,
     progreso: bool = True,
 ) -> pd.DataFrame:
     """Mide la severidad en muchas fotos y devuelve una tabla (DataFrame).
@@ -219,6 +264,6 @@ def medir_lote(
         for r in lista:
             filas.append(r.a_dict())
             if guardar_procesadas:
-                arr = imagen_procesada(r, estilo=estilo_procesada)
+                arr = imagen_procesada(r, estilo=estilo_procesada or ("clases" if r.tres_clases else "color"))
                 Image.fromarray(arr).save(guardar_procesadas / f"proc_{r.nombre}.png")
     return pd.DataFrame(filas)

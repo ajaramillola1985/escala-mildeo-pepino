@@ -10,6 +10,12 @@ Todo el trabajo en un solo cuaderno de Colab: paletas → severidad → escala �
 
 [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/mildeo_pepino_completo.ipynb)  `notebooks/mildeo_pepino_completo.ipynb`
 
+### 🔬 Cuaderno del estudio: tres clases de tejido y escala de 9 vs. 5 clases
+
+Separa la clorosis de la necrosis (sano, clorosis y necrosis), construye una escala de 9 clases y otra de 5 clases anidada en ella, con Python y con R (pliman), y prueba si las dos escalas son equivalentes. Para eso usa un diseño cruzado con evaluadores, la prueba de equivalencia TOST y un modelo mixto.
+
+[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ajaramillola1985/escala-mildeo-pepino/blob/main/notebooks/estudio_tres_clases_9vs5.ipynb)  `notebooks/estudio_tres_clases_9vs5.ipynb` · scripts `R/escala_tres_clases_pliman.R` y `R/analisis_validacion.R`
+
 ### Cuadernos por etapas (opcional)
 
 Las mismas etapas en cuadernos separados, útiles para clase o para repetir una sola etapa.

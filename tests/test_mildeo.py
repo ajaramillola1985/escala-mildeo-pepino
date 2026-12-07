@@ -139,3 +139,74 @@ def test_proyecto_estructura_y_revision(tmp_path):
     assert list(pd.read_csv(R["metadatos"])["imagen"]) == ["Lote_1_hoja_n_1"]
     R2 = md.crear_estructura(tmp_path / "proy", verbose=False)    # re-ejecutar no borra nada
     assert len(list(R2["fotos"].iterdir())) == 3
+
+
+def test_tres_clases_y_escalas_9_5(tmp_path):
+    from mildeo.sinteticas import simular_estudio_9_5
+    pals = {k: [] for k in ("sano", "clorosis", "necrosis", "fondo")}
+    for s in (20, 35):
+        h = hoja_sintetica(s, semilla=s + 1, tam=600)
+        img = h["imagen"]
+        pals["sano"].append(paleta_desde_mascara(img, ndi.binary_erosion(h["hoja"] & ~h["sintoma"], iterations=3)))
+        pals["clorosis"].append(paleta_desde_mascara(img, ndi.binary_erosion(h["clorosis"], iterations=2)))
+        pals["necrosis"].append(paleta_desde_mascara(img, ndi.binary_erosion(h["necrosis"], iterations=2)))
+        pals["fondo"].append(paleta_desde_mascara(img, ndi.binary_erosion(~h["hoja"], iterations=5)))
+    m = md.ModeloTresClases(*(np.vstack(pals[k]) for k in ("sano", "clorosis", "necrosis", "fondo")))
+    h = hoja_sintetica(30, semilla=77, tam=600)
+    r = md.medir_severidad(h["imagen"], m)
+    assert abs(r.severidad - h["severidad_real"]) < 2
+    assert abs(r.severidad_clorosis - h["severidad_clorosis"]) < 2
+    assert abs(r.severidad_necrosis - h["severidad_necrosis"]) < 2
+    assert r.area_clorosis_px + r.area_necrosis_px == r.area_sintoma_px
+    assert {"sev_clorosis", "sev_necrosis", "prop_necrosis"} <= set(r.a_dict())
+    m2 = md.cargar_modelo(m.guardar(tmp_path / "m3"))
+    assert type(m2).__name__ == "ModeloTresClases"
+    # niveles y clases
+    n9, n5 = md.niveles_n(0.6, 50, 9), md.niveles_n(0.6, 50, 5)
+    assert len(n9) == 9 and len(n5) == 5 and set(n5) <= set(n9)
+    assert list(md.clase_de_severidad([0.6, 50, 0, 100], n9)) == [1, 9, 1, 9]
+    t = pd.DataFrame({"imagen": [f"h{i}" for i in range(60)], "severidad": np.geomspace(0.5, 55, 60)})
+    s9 = md.seleccionar_por_niveles(t, n9)
+    s5 = md.subescala(s9)
+    assert list(s5["imagen"]) == list(s9.sort_values("severidad")["imagen"].iloc[[0, 2, 4, 6, 8]])
+    # equivalencia
+    rng = np.random.default_rng(1)
+    x = rng.normal(0.95, 0.02, 25)
+    assert md.prueba_equivalencia_pareada(x, x + rng.normal(0, 0.005, 25), 0.05)["equivalentes"]
+    assert not md.prueba_equivalencia_pareada(x, x - 0.1 + rng.normal(0, 0.005, 25), 0.05)["equivalentes"]
+    assert md.kappa_ponderado([1, 2, 3], [1, 2, 3], 3) == pytest.approx(1)
+    # estudio simulado de punta a punta
+    real = pd.DataFrame({"hoja": [f"H{i}" for i in range(30)], "real": np.geomspace(0.8, 45, 30)})
+    est = simular_estudio_9_5(real, n9, n5, n_evaluadores=10)
+    tab = md.evaluar_evaluadores(est, real)
+    eq = md.comparar_escalas(tab, "9_clases", "5_clases")
+    assert set(eq["estadistico"]) == {"rho_c", "r", "Cb", "EAM"}
+    cl = md.evaluar_clases(est, real, {"9": n9, "5": n5})
+    assert set(cl["escala"]) == {"9", "5"} and cl["kappa_cuadratico"].between(0, 1).all()
+    from PIL import Image
+    fotos = []
+    for i in range(3):
+        f = tmp_path / f"v{i}.jpg"
+        Image.fromarray(h["imagen"]).save(f)
+        fotos.append(f)
+    asig = md.preparar_estudio_cruzado(fotos, tmp_path / "val", [f"E{i}" for i in range(6)])
+    assert (asig["grupo"] == "A").sum() == 3
+    reg = pd.read_csv(tmp_path / "val" / "registro_periodo_1.csv", dtype={"escala": str})
+    assert len(reg) == 18 and set(reg["escala"]) == {"9", "5"}
+
+
+def test_buscar_y_copiar_carpetas(tmp_path):
+    from PIL import Image
+    h = hoja_sintetica(5, semilla=2, tam=300)
+    origen = tmp_path / "MyDrive" / "Fotos mildeo" / "Lote 1"
+    origen.mkdir(parents=True)
+    for i in range(4):
+        Image.fromarray(h["imagen"]).save(origen / f"IMG_{i}.jpg")
+    (tmp_path / "MyDrive" / "vacia").mkdir()
+    t = md.buscar_carpetas_de_fotos([tmp_path / "MyDrive"])
+    assert len(t) == 1 and t.loc[1, "fotos"] == 4 and t.loc[1, "carpeta"].endswith("Lote 1")
+    destino = tmp_path / "proy" / "fotos"
+    assert len(md.copiar_fotos(origen.parent, destino, incluir_subcarpetas=True)) == 4
+    assert len(md.copiar_fotos(origen.parent, destino, incluir_subcarpetas=True)) == 0   # no duplica
+    assert sorted(p.name for p in destino.iterdir())[0] == "Lote 1_IMG_0.jpg"
+    assert len(list(origen.iterdir())) == 4   # originales intactos

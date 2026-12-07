@@ -129,6 +129,7 @@ def hoja_sintetica(severidad: float, enfermedad: str = "velloso", tam: int = 800
     area_hoja = hoja.sum()
     objetivo = area_hoja * severidad / 100.0
     sint = np.zeros_like(hoja)
+    necro = np.zeros_like(hoja)
     lamina = hoja & ~pec
 
     if severidad > 0 and enfermedad == "velloso":
@@ -175,6 +176,8 @@ def hoja_sintetica(severidad: float, enfermedad: str = "velloso", tam: int = 800
             if not m.any():
                 continue
             mezcla = rng.uniform(0.75, 1.0) if rng.random() < p_nec else rng.uniform(0.0, 0.3)
+            if mezcla >= 0.5:          # lesión necrótica (café); si no, clorótica (amarilla)
+                necro |= m
             col = (1 - mezcla) * amarillo + mezcla * cafe
             img[m] = col * (1 + 0.08 * grano[m]) * luz[m]
 
@@ -202,11 +205,19 @@ def hoja_sintetica(severidad: float, enfermedad: str = "velloso", tam: int = 800
 
     img = np.clip(img + rng.normal(0, 0.012, img.shape), 0, 1)
     img = ndi.gaussian_filter(img, sigma=(0.6, 0.6, 0))
+    necro &= sint
+    clor = sint & ~necro if enfermedad == "velloso" else np.zeros_like(sint)
+    if enfermedad != "velloso":
+        necro = np.zeros_like(sint)
     return {
         "imagen": (img * 255).round().astype(np.uint8),
         "hoja": hoja,
         "sintoma": sint,
+        "clorosis": clor,
+        "necrosis": necro,
         "severidad_real": 100.0 * sint.sum() / hoja.sum(),
+        "severidad_clorosis": 100.0 * clor.sum() / hoja.sum(),
+        "severidad_necrosis": 100.0 * necro.sum() / hoja.sum(),
     }
 
 
@@ -225,7 +236,11 @@ def generar_conjunto(carpeta, n: int = 60, sev_min: float = 0.5, sev_max: float 
         h = hoja_sintetica(s, enfermedad=enfermedad, tam=tam, semilla=int(rng.integers(1e9)))
         nombre = f"{prefijo}_{i:03d}"
         Image.fromarray(h["imagen"]).save(carpeta / f"{nombre}.jpg", quality=92)
-        filas.append({"hoja": nombre, "real": round(h["severidad_real"], 3)})
+        fila = {"hoja": nombre, "real": round(h["severidad_real"], 3)}
+        if enfermedad == "velloso":
+            fila["real_clorosis"] = round(h["severidad_clorosis"], 3)
+            fila["real_necrosis"] = round(h["severidad_necrosis"], 3)
+        filas.append(fila)
     tabla = pd.DataFrame(filas)
     tabla.to_csv(carpeta / "severidad_real.csv", index=False)
     return tabla
@@ -234,12 +249,14 @@ def generar_conjunto(carpeta, n: int = 60, sev_min: float = 0.5, sev_max: float 
 def generar_paletas(carpeta, enfermedad: str = "velloso", semilla: int = 7, n_hojas: int = 3,
                     n_px: int = 4000) -> dict:
     """Crea paletas PNG (sano, sintoma, fondo) a partir de hojas sintéticas.
-    En la práctica las paletas se recortan de fotos reales (ver manual)."""
+    Para mildeo velloso crea además ``clorosis.png`` y ``necrosis.png`` (tres
+    clases de tejido) y ``sano_y_clorosis.png`` (para medir sólo la necrosis
+    con pliman). En la práctica las paletas se recortan de fotos reales."""
     from .paletas import guardar_paleta, paleta_desde_mascara
     carpeta = Path(carpeta)
     rng = np.random.default_rng(semilla)
-    sano, sint, fondo = [], [], []
-    for _ in range(n_hojas):
+    sano, sint, fondo, clor, necr = [], [], [], [], []
+    for k in range(n_hojas):
         h = hoja_sintetica(rng.uniform(15, 35), enfermedad=enfermedad, semilla=int(rng.integers(1e9)))
         img = h["imagen"]
         # se evita el borde exacto entre clases, como haría una persona al recortar
@@ -249,11 +266,19 @@ def generar_paletas(carpeta, enfermedad: str = "velloso", semilla: int = 7, n_ho
         sano.append(paleta_desde_mascara(img, nucleo_sano, n_px, int(rng.integers(1e6))))
         sint.append(paleta_desde_mascara(img, nucleo_sint, n_px, int(rng.integers(1e6))))
         fondo.append(paleta_desde_mascara(img, nucleo_fondo, n_px, int(rng.integers(1e6))))
+        if enfermedad == "velloso":   # semillas fijas: no alteran la secuencia aleatoria anterior
+            clor.append(paleta_desde_mascara(img, ndi.binary_erosion(h["clorosis"], iterations=2), n_px, 900 + k))
+            necr.append(paleta_desde_mascara(img, ndi.binary_erosion(h["necrosis"], iterations=2), n_px, 950 + k))
     rutas = {
         "sano": guardar_paleta(np.vstack(sano), carpeta / "sano.png"),
         "sintoma": guardar_paleta(np.vstack(sint), carpeta / "sintoma.png"),
         "fondo": guardar_paleta(np.vstack(fondo), carpeta / "fondo.png"),
     }
+    if enfermedad == "velloso":
+        clor_px, necr_px = np.vstack(clor), np.vstack(necr)
+        rutas["clorosis"] = guardar_paleta(clor_px, carpeta / "clorosis.png")
+        rutas["necrosis"] = guardar_paleta(necr_px, carpeta / "necrosis.png")
+        rutas["sano_y_clorosis"] = guardar_paleta(np.vstack([np.vstack(sano), clor_px]), carpeta / "sano_y_clorosis.png")
     return rutas
 
 
@@ -284,4 +309,47 @@ def simular_evaluadores(reales: pd.DataFrame, n_evaluadores: int = 15, semilla: 
             est = np.clip(est, 0, 100)
             for h, v in zip(reales[col_hoja], est):
                 filas.append({"evaluador": f"E{e:02d}", "sesion": sesion, "hoja": h, "estimada": float(v)})
+    return pd.DataFrame(filas)
+
+
+def simular_estudio_9_5(reales: pd.DataFrame, niveles9, niveles5, n_evaluadores: int = 20,
+                        semilla: int = 21, col_hoja: str = "hoja", col_real: str = "real") -> pd.DataFrame:
+    """Simula el diseño cruzado del estudio 9 frente a 5 clases (datos FICTICIOS).
+
+    Cada evaluador hace tres sesiones: ``0_sin_escala`` (estimación en %),
+    y luego ``9_clases`` y ``5_clases`` en orden según su secuencia
+    (mitad "9-5", mitad "5-9"). En las sesiones con escala anota la CLASE
+    (diagrama más parecido) y una estimación en %, que se ve atraída hacia el
+    diagrama elegido. Con 5 clases los diagramas están más separados, por lo
+    que el error es algo mayor.
+    """
+    from .escala import clase_de_severidad
+    rng = np.random.default_rng(semilla)
+    x = reales[col_real].to_numpy(float)
+    filas = []
+    for e in range(1, n_evaluadores + 1):
+        ev = f"E{e:02d}"
+        secuencia = "9-5" if e % 2 else "5-9"
+        sesgo = rng.lognormal(0.25, 0.25)
+        sesgo_escala = rng.lognormal(0.0, 0.05)
+        orden = ["9_clases", "5_clases"] if secuencia == "9-5" else ["5_clases", "9_clases"]
+        sesiones = [("0_sin_escala", 0, None)] + [(s, i + 1, s) for i, s in enumerate(orden)]
+        for sesion, periodo, escala in sesiones:
+            if escala is None:
+                est = x * sesgo * rng.lognormal(0, 0.40, len(x)) + 4 * rng.uniform(0, 1, len(x)) * (x < 10)
+                est = np.where(est > 10, np.round(est / 5) * 5, np.round(est))
+                clase = [None] * len(x)
+            else:
+                niv = np.asarray(niveles9 if escala == "9_clases" else niveles5, float)
+                percibida = np.clip(x * sesgo_escala * rng.lognormal(0, 0.15, len(x)), 0, 100)
+                clase = clase_de_severidad(percibida, niv)
+                ancla = niv[clase - 1]
+                peso = 0.35 if escala == "9_clases" else 0.5          # atracción hacia el diagrama
+                est = np.round((1 - peso) * percibida + peso * ancla, 0)
+                if periodo == 2:                                      # pequeño efecto de aprendizaje
+                    est = np.round(0.9 * est + 0.1 * x, 0)
+            for h, v, c in zip(reales[col_hoja], np.clip(est, 0, 100), clase):
+                filas.append({"evaluador": ev, "secuencia": secuencia, "periodo": periodo, "sesion": sesion,
+                              "escala": "ninguna" if escala is None else escala.split("_")[0],
+                              "hoja": h, "estimada": float(v), "clase": None if c is None else int(c)})
     return pd.DataFrame(filas)

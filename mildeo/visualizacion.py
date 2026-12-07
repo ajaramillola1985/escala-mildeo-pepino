@@ -14,6 +14,10 @@ COLORES = {
     "fondo": (1.0, 1.0, 1.0),
     "sano_esquema": (0.80, 0.86, 0.76),
     "lesion_esquema": (0.18, 0.12, 0.08),
+    "clorosis": (1.0, 0.85, 0.0),          # amarillo intenso
+    "necrosis": (0.55, 0.0, 0.55),         # morado: contrasta con café, amarillo y verde
+    "clorosis_esquema": (0.93, 0.80, 0.30),
+    "necrosis_esquema": (0.30, 0.18, 0.08),
     "contorno_hoja": (0.25, 0.30, 0.25),
 }
 
@@ -27,6 +31,8 @@ def imagen_procesada(res, estilo: str = "color") -> np.ndarray:
       * "esquema": silueta de la hoja en verde pálido y lesiones en marrón
         oscuro, al estilo de las escalas diagramáticas clásicas.
       * "original": foto con el fondo en blanco.
+      * "clases": (tres clases) clorosis en amarillo y necrosis en morado.
+      Con tres clases, "esquema" pinta la clorosis en ocre y la necrosis en café oscuro.
     """
     img, hoja, sint = res.imagen, res.hoja, res.sintoma
     if img is None:
@@ -41,24 +47,40 @@ def imagen_procesada(res, estilo: str = "color") -> np.ndarray:
         borde = sint & ~ndi.binary_erosion(sint, iterations=1)
         borde = ndi.binary_dilation(borde, iterations=1)
         out[borde] = COLORES["lesion"]
+    elif estilo == "clases":
+        if getattr(res, "necrosis", None) is None:
+            raise ValueError("El estilo 'clases' requiere un resultado de ModeloTresClases.")
+        out[~hoja] = COLORES["fondo"]
+        out[res.clorosis] = COLORES["clorosis"]
+        out[res.necrosis] = COLORES["necrosis"]
     elif estilo == "esquema":
         out[:] = COLORES["fondo"]
         out[hoja] = COLORES["sano_esquema"]
-        out[sint] = COLORES["lesion_esquema"]
+        if getattr(res, "necrosis", None) is not None:
+            out[res.clorosis] = COLORES["clorosis_esquema"]
+            out[res.necrosis] = COLORES["necrosis_esquema"]
+        else:
+            out[sint] = COLORES["lesion_esquema"]
         borde = hoja & ~ndi.binary_erosion(hoja, iterations=2)
         out[borde] = COLORES["contorno_hoja"]
     else:
-        raise ValueError("estilo debe ser 'color', 'contorno', 'esquema' u 'original'.")
+        raise ValueError("estilo debe ser 'color', 'clases', 'contorno', 'esquema' u 'original'.")
     return (np.clip(out, 0, 1) * 255).round().astype(np.uint8)
 
 
-def mostrar_resultado(res, estilo: str = "color", figsize=(10, 5)):
+def mostrar_resultado(res, estilo: Optional[str] = None, figsize=(10, 5)):
     """Foto original junto a la segmentación, con la severidad en el título."""
+    tres = getattr(res, "tres_clases", False)
+    estilo = estilo or ("clases" if tres else "color")
     fig, axs = plt.subplots(1, 2, figsize=figsize)
     axs[0].imshow(res.imagen)
     axs[0].set_title(res.nombre)
     axs[1].imshow(imagen_procesada(res, estilo))
-    axs[1].set_title(f"Severidad = {res.severidad:.2f} %  |  lesiones = {res.n_lesiones}")
+    titulo = f"Severidad = {res.severidad:.2f} %  |  lesiones = {res.n_lesiones}"
+    if tres:
+        titulo += (f"\nclorosis {res.severidad_clorosis:.2f} % (amarillo)  ·  "
+                   f"necrosis {res.severidad_necrosis:.2f} % (morado)")
+    axs[1].set_title(titulo)
     for a in axs:
         a.axis("off")
     fig.tight_layout()

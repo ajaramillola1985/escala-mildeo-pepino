@@ -512,6 +512,34 @@ Siguen a Del Ponte et al. (2017) y Franceschi et al. (2020):
 
 ---
 
+### 7.4 Escala de tres clases de tejido (clorosis y necrosis) y escalas de 9 y 5 clases
+
+En el mildeo velloso, la lesión pasa de amarilla (clorosis) a café (necrosis). Con `ModeloTresClases` cada píxel de la hoja se clasifica como sano, clorótico o necrótico. Así se obtienen tres severidades (total, clorótica y necrótica) y la proporción necrótica de la lesión.
+
+```python
+m = md.ModeloTresClases(sano, clorosis, necrosis, fondo)    # paletas de cada clase
+r = md.medir_severidad("foto.jpg", m); r.mostrar()           # clorosis en amarillo, necrosis en morado
+r.severidad, r.severidad_clorosis, r.severidad_necrosis
+ag.sugerir_asignacion(tres_clases=True)                      # k-medias: el síntoma se divide en clorosis y necrosis
+```
+
+Escalas con un número fijo de clases:
+
+* `md.niveles_n(min, max, 9)` da 9 niveles: unos 4 por debajo de 10 % y el resto lineales hasta el máximo.
+* `md.subescala(seleccion9)` arma la escala de 5 clases **con las mismas fotos** (diagramas 1, 3, 5, 7 y 9).
+* `dibujar_escala(..., numerar=True)` rotula cada diagrama como "Clase k" y, debajo, escribe la clorosis y la necrosis.
+
+En R se hace lo mismo con `R/escala_tres_clases_pliman.R`. Como `measure_disease()` distingue dos clases, se hacen dos corridas:
+
+1. sano frente a clorosis + necrosis, que da la severidad total;
+2. sano + clorosis frente a necrosis, que da la severidad necrótica.
+
+La severidad clorótica es la diferencia. El cuaderno guarda las paletas combinadas (`sintoma.png` y `sano_y_clorosis.png`) que necesitan esas corridas.
+
+Todo el estudio está en `notebooks/estudio_tres_clases_9vs5.ipynb`. La § 8.5 explica la validación de 9 frente a 5 clases.
+
+---
+
 ## 8. Validación de la escala
 
 ### 8.1 Diseño (cuaderno 04)
@@ -576,6 +604,28 @@ Incluya:
 * el gráfico de concordancia;
 * la figura de la escala;
 * la descripción de la definición de síntoma, del protocolo fotográfico y del método de medición, con la cita de pliman y de este repositorio.
+
+### 8.5 ¿Es igual una escala de 9 clases que una de 5? (diseño cruzado y equivalencia)
+
+**Diseño.** Hay una sesión sin escala y luego dos periodos cruzados:
+
+| Grupo | Periodo 1 | Periodo 2 |
+|---|---|---|
+| A | escala de 9 clases | escala de 5 clases |
+| B | escala de 5 clases | escala de 9 clases |
+
+En cada periodo, el evaluador anota la **clase** y la **severidad en %**. El cuaderno prepara las sesiones con `md.preparar_estudio_cruzado()`, que asigna los grupos al azar, y lee los registros llenados con `md.leer_estudio_cruzado()`.
+
+**Equivalencia, no "ausencia de diferencia".** Que una prueba t no encuentre diferencias no demuestra que las escalas sean iguales. Lo correcto es fijar **antes de recoger datos** un margen sin importancia práctica (por ejemplo ±0.05 en ρc, o ±1 punto porcentual en el error absoluto medio) y aplicar la prueba de equivalencia TOST. Las escalas son equivalentes si el intervalo de confianza al 90 % de la diferencia cae completo dentro del margen.
+
+```python
+tab = md.evaluar_evaluadores(estimaciones, reales)
+md.comparar_escalas(tab, "9_clases", "5_clases", margenes={"rho_c": 0.05, "EAM": 1.0})
+md.evaluar_clases(estimaciones, reales, {"9": niveles9, "5": niveles5})   # acierto, kappa, ρc de la clase
+md.potencia_equivalencia(n_evaluadores=30, sd_diferencia=0.06, margen=0.05)
+```
+
+Además se ajusta un modelo mixto del error absoluto, con escala, periodo y secuencia como efectos fijos y efectos aleatorios de evaluador y de hoja (`modelo_mixto_error`; en R, `lme4::lmer`). El kappa depende del número de clases, así que se informa dentro de cada escala y no se usa para comparar una escala con la otra. El análisis completo también está en R, en `R/analisis_validacion.R`: con los mismos datos, Python y R dan los mismos resultados.
 
 ---
 
@@ -653,6 +703,13 @@ niv = md.niveles_sugeridos(min, max, metodo="mixto" | "lineal" | "logaritmico")
 sel = md.seleccionar_por_niveles(tabla, niv)            # o md.seleccionar_hojas_pliman(tabla, n=8)
 md.dibujar_escala(sel, m, estilo="original" | "color" | "esquema", guardar="escala")
 md.clasificar_en_escala(severidades, niv)
+
+# Tres clases de tejido y escalas de 9 vs. 5 clases
+m3 = md.ModeloTresClases(sano, clorosis, necrosis, fondo)
+md.niveles_n(min, max, 9); md.subescala(sel9); md.clase_de_severidad(sev, niveles); md.severidad_de_clase(clases, niveles)
+md.preparar_estudio_cruzado(fotos, carpeta, evaluadores); md.leer_estudio_cruzado(carpeta)
+md.comparar_escalas(tab, "9_clases", "5_clases"); md.evaluar_clases(est, reales, {"9": n9, "5": n5})
+md.prueba_equivalencia_pareada(x, y, margen); md.kappa_ponderado(real, asignada, k); md.potencia_equivalencia(n, sd, margen)
 
 # Validación
 md.lin_ccc(real, estimada)

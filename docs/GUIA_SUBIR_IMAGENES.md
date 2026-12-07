@@ -2,12 +2,16 @@
 
 Esta guía explica cómo llevar sus fotos de hojas de pepino hasta el cuaderno único `mildeo_pepino_completo.ipynb`, y dónde quedan los resultados.
 
-**Resumen en 4 pasos**
+**Resumen**
 
-1. Reúna las fotos en **una sola carpeta** en su computador (§ 1).
-2. Súbala a **Google Drive** como `MyDrive/mildeo_pepino/fotos/` (§ 2). Esta es la opción recomendada.
-3. En el cuaderno, desactive `MODO_EJEMPLO` y ejecute la **etapa 0** (§ 4).
-4. Revise el informe de la etapa 0 y corrija lo que marque (§ 5).
+* **¿Sus fotos ya están en una carpeta de Google Drive?** No tiene que moverlas. En el cuaderno:
+  1. desactive `MODO_EJEMPLO`;
+  2. deje `ORIGEN_FOTOS = "Una carpeta de mi Google Drive"` y `CARPETA_MIS_FOTOS` vacía;
+  3. ejecute la celda **0.2**, que **busca en su Drive las carpetas con fotos** y las numera;
+  4. escriba el número de la suya en `NUMERO_DE_CARPETA` y vuelva a ejecutar la 0.2.
+
+  Las fotos se copian a la carpeta del proyecto y los originales no se tocan (§ 5).
+* **¿Están sólo en el computador o en el celular?** Súbalas a Drive (§ 2) o directamente a Colab (§ 3).
 
 ---
 
@@ -110,7 +114,7 @@ Es útil para una prueba rápida o si no quiere usar Drive.
 
 1. Comprima su carpeta de fotos en un **.zip**. En Windows: clic derecho → *Enviar a → Carpeta comprimida*. En Mac: clic derecho → *Comprimir*.
 2. En el cuaderno, en la etapa 0.1, elija `ORIGEN_FOTOS = "Subir desde este computador"`.
-3. Ejecute la celda **0.2**. Aparece el botón **Elegir archivos**: seleccione el `.zip`, o varias fotos sueltas.
+3. Ejecute la celda **0.3**. Aparece el botón **Elegir archivos**: seleccione el `.zip`, o varias fotos sueltas.
 4. Espere a que termine la barra de progreso.
 
 Tenga en cuenta tres limitaciones:
@@ -136,10 +140,11 @@ El docente comparte **una sola carpeta de fotos** y cada estudiante guarda **sus
 2. En el cuaderno completa la etapa 0.1 así:
 
 ```text
-MODO_EJEMPLO          = False
-CARPETA_PROYECTO      = /content/drive/MyDrive/mildeo_pepino_<su_nombre>
-CARPETA_FOTOS_EXTERNA = /content/drive/MyDrive/fotos_mildeo      (el acceso directo)
-CORREGIR_NOMBRES      = False      (la carpeta compartida es de sólo lectura)
+MODO_EJEMPLO       = False
+CARPETA_PROYECTO   = /content/drive/MyDrive/mildeo_pepino_<su_nombre>
+ORIGEN_FOTOS       = Una carpeta de mi Google Drive
+CARPETA_MIS_FOTOS  = /content/drive/MyDrive/fotos_mildeo      (el acceso directo; o déjela vacía y use 0.2)
+COPIAR_AL_PROYECTO = True    (cada estudiante trabaja con su copia; la carpeta compartida no se toca)
 ```
 
 Las fotos se leen de la carpeta compartida sin modificarlas, y los resultados de cada estudiante quedan en su propia `mildeo_pepino_<su_nombre>/resultados/`. Para comparar resultados entre estudiantes, reúna sus archivos `02_severidad/severidad.csv`. Esa comparación es el ejercicio de paletas del § 5.9 del manual.
@@ -148,27 +153,56 @@ Las fotos se leen de la carpeta compartida sin modificarlas, y los resultados de
 
 ## 5. En el cuaderno: etapa 0
 
-1. Abra `mildeo_pepino_completo.ipynb` en Colab y ejecute la celda **⚙️ Configuración**.
-2. En **0.1 Parámetros**:
-   * desactive `MODO_EJEMPLO`;
-   * elija la enfermedad, el fondo y la definición de síntoma;
-   * revise `CARPETA_PROYECTO`.
+1. Abra el cuaderno en Colab y ejecute la celda **⚙️ Configuración**.
 
-   Al ejecutar la celda, Colab pide **permiso para acceder a Google Drive**: acepte con la misma cuenta donde están las fotos. Luego se crea la **carpeta de salidas**.
-3. **0.2 Subir fotos:** sólo actúa si eligió la opción B.
-4. **0.3 Revisar las fotos:** genera un informe con lo siguiente.
+2. **0.1 Parámetros del proyecto**
+   * Desactive `MODO_EJEMPLO`.
+   * Elija la enfermedad, el fondo y la definición de síntoma.
+   * `CARPETA_PROYECTO` es la carpeta de Drive donde se guardará **todo el trabajo**. Por defecto es `MyDrive/mildeo_pepino`, y **se crea sola** si no existe, con `fotos/`, `resultados/` y `metadatos.csv`.
+   * En `ORIGEN_FOTOS` elija una opción:
+
+     | Opción | Cuándo usarla |
+     |---|---|
+     | **Una carpeta de mi Google Drive** | Sus fotos ya están en Drive, en cualquier carpeta. |
+     | **Ya están en la carpeta fotos/ del proyecto** | Las subió directamente a `mildeo_pepino/fotos/`. |
+     | **Subir desde este computador** | Las tiene en el computador y prefiere no pasar por Drive (§ 3). |
+
+   * Si elige "Una carpeta de mi Google Drive", configure también:
+     * `CARPETA_MIS_FOTOS`: déjela **vacía** para buscar la carpeta, o pegue su ruta (ver el recuadro de abajo).
+     * `COPIAR_AL_PROYECTO`: **activada** (recomendado), copia las fotos a `fotos/` del proyecto sin tocar los originales; así se pueden corregir los nombres. **Desactivada**, las fotos se leen desde su carpeta original, que no se modifica.
+     * `INCLUIR_SUBCARPETAS`: actívela si sus fotos están repartidas en subcarpetas (`Lote 1/`, `Lote 2/`…). El nombre de la subcarpeta se antepone al de cada foto.
+
+   Al ejecutar la celda, Colab pide **permiso para acceder a Google Drive**: acepte con la misma cuenta donde están las fotos.
+
+3. **0.2 Vincular su carpeta de fotos de Google Drive**
+   * Con `CARPETA_MIS_FOTOS` vacía, la celda **recorre su Drive** (Mi unidad, unidades compartidas y accesos directos) y muestra una tabla numerada. Cada fila trae la ruta de la carpeta, cuántas fotos tiene, su tamaño y tres nombres de ejemplo. La celda termina con un aviso en rojo que pide elegir; **es normal**.
+   * Escriba el número de su carpeta en `NUMERO_DE_CARPETA` y ejecute de nuevo la celda. Las fotos se copian a `mildeo_pepino/fotos/`; si vuelve a ejecutarla, no se duplican.
+   * La carpeta elegida queda guardada en `mildeo_pepino/config_proyecto.json`. En la próxima sesión, el cuaderno la recuerda aunque deje todo vacío.
+
+4. **0.3 Subir fotos:** sólo actúa si eligió "Subir desde este computador".
+
+5. **0.4 Revisar las fotos.** Genera un informe con estos avisos:
 
    | Aviso | Qué significa | Qué hacer |
    |---|---|---|
    | `no se puede abrir` | Archivo dañado, o no es una imagen | Vuelva a copiar la foto original. Se excluye del análisis. |
-   | `duplicada de X` | La misma foto está dos veces | Se excluye la copia. Borre una de las dos en Drive. |
-   | `baja resolución` | Lado mayor < 800 píxeles | Se analiza igual, pero puede perder lesiones pequeñas. Use la foto original del celular, no una enviada por WhatsApp. |
+   | `duplicada de X` | La misma foto está dos veces | Se excluye la copia. |
+   | `baja resolución` | Lado mayor < 800 píxeles | Se analiza igual. Use la foto original del celular, no una enviada por WhatsApp. |
    | `nombre con espacios/tildes` | Puede causar errores | Active `CORREGIR_NOMBRES` y repita la celda. |
-   | `HEIC (convertida a JPG)` | Foto de iPhone | Ya quedó un JPG al lado; no hace falta hacer nada. |
+   | `HEIC (convertida a JPG)` | Foto de iPhone | Ya quedó un JPG al lado. |
    | `PNG/TIF` | Formato distinto de JPG | Use un solo formato por lote y ajuste `PATRON`. |
 
-   También muestra una **hoja de contacto**, un mosaico con todas las fotos, para detectar fotos que no corresponden, y crea `metadatos.csv` para completar (§ 7).
-5. Si todo está bien, el informe termina con **"✅ N fotos listas para analizar"**. Continúe con la etapa 1.
+   También muestra una **hoja de contacto** con todas las fotos, y crea `metadatos.csv` para completar (§ 7).
+
+6. Si todo está bien, el informe termina con **"✅ N fotos listas para analizar"**.
+
+> **Cómo copiar la ruta de una carpeta de Drive en Colab.** Después de ejecutar la celda 0.1, Drive queda montado:
+> 1. abra el panel de archivos de Colab (ícono de carpeta, a la izquierda);
+> 2. vaya a `drive › MyDrive › …` hasta su carpeta;
+> 3. haga clic derecho sobre ella y elija **Copiar ruta**;
+> 4. péguela en `CARPETA_MIS_FOTOS`.
+>
+> Las rutas de Drive empiezan por `/content/drive/MyDrive/`.
 
 > **Fotos enviadas por WhatsApp:** WhatsApp comprime las fotos y altera sus colores. Pase las fotos del celular al computador por cable, por Google Fotos o por Drive.
 
@@ -234,9 +268,10 @@ datos.groupby("tratamiento")["severidad"].describe()
 
 | Problema | Solución |
 |---|---|
-| `No hay fotos utilizables '*.jpg' en …/fotos` | Revise que las fotos estén **dentro** de `fotos/` y no en una subcarpeta. Compruebe también el formato (`PATRON`) y que la ruta de `CARPETA_PROYECTO` sea exacta (Drive distingue mayúsculas). |
+| `No hay fotos '*.jpg' en …/fotos` | La carpeta `fotos/` del proyecto está vacía. Si sus fotos están en otra carpeta de Drive, elija "Una carpeta de mi Google Drive" y use la celda 0.2 para encontrarla. Si sus fotos son `.png`, `.heic` o de otro tipo, cambie `PATRON` (`"*"` toma todas). |
+| La celda 0.2 no encuentra mi carpeta | Puede estar en "Compartidos conmigo" sin acceso directo (créelo: clic derecho → *Organizar → Agregar acceso directo → Mi unidad*), o a más de 4 niveles de profundidad: pegue la ruta en `CARPETA_MIS_FOTOS`. |
 | `drive.mount` pide permisos otra vez o falla | Use la misma cuenta de Google en Colab y en Drive. Pruebe *Entorno de ejecución → Desconectar y borrar entorno de ejecución* y vuelva a empezar. |
 | La carpeta compartida no aparece en `/content/drive/MyDrive` | Falta el acceso directo: *Compartidos conmigo → clic derecho → Organizar → Agregar acceso directo → Mi unidad*. |
-| La subida a Drive se quedó a medias | Compare el número de fotos en Drive con el de su computador. El informe de la etapa 0.3 dice cuántas encontró. Vuelva a subir las que falten. |
+| La subida a Drive se quedó a medias | Compare el número de fotos en Drive con el de su computador. El informe de la celda 0.4 dice cuántas encontró. Vuelva a subir las que falten. |
 | `Permission denied` al renombrar | La carpeta es de sólo lectura (compartida): deje `CORREGIR_NOMBRES = False`. |
 | Colab se desconectó a mitad del análisis | Si el proyecto está en Drive, los resultados de las etapas ya terminadas siguen allí. Vuelva a ejecutar la etapa 0 y continúe. Para no repetir la etapa 1, desactive `CONSTRUIR_PALETAS`. |

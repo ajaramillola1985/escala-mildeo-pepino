@@ -168,6 +168,9 @@ def dibujar_escala(
     tam_panel: float = 2.6,
     guardar: Optional[Union[str, Path]] = None,
     dpi: int = 300,
+    componentes: bool = True,
+    numerar: bool = False,
+    prefijo_clase: str = "Clase ",
 ):
     """Dibuja la escala diagramática.
 
@@ -177,10 +180,15 @@ def dibujar_escala(
         (con columna ``ruta``) o lista de ``ResultadoSeveridad`` ya calculados.
     modelo : el mismo modelo usado para medir (necesario si ``seleccion`` es tabla).
     estilo : "original" (foto real, fondo blanco), "color" (síntomas en
-        magenta) o "esquema" (silueta y lesiones en tonos planos, para imprimir).
+        magenta), "clases" (tres clases: clorosis amarilla, necrosis morada) o
+        "esquema" (silueta y lesiones en tonos planos, para imprimir).
     etiqueta : "real" muestra la severidad medida de cada hoja (recomendado);
         "nivel" muestra el nivel objetivo redondeado.
     guardar : ruta base sin extensión; se guardan .png y .pdf.
+    componentes : con ``ModeloTresClases``, escribe bajo cada diagrama la
+        severidad clorótica y la necrótica.
+    numerar : antepone el número de clase ("Clase 3: 12.0 %"), útil cuando la
+        escala se usa para asignar clases.
     """
     from .visualizacion import imagen_procesada
 
@@ -201,19 +209,21 @@ def dibujar_escala(
     n = len(resultados)
     ncol = min(ncol, n)
     nfil = int(np.ceil(n / ncol))
-    fig, axs = plt.subplots(nfil, ncol, figsize=(tam_panel * ncol, tam_panel * nfil + (0.6 if titulo else 0.2)))
+    extra = 0.35 if (componentes and any(r.tres_clases for r in resultados)) else 0.0
+    fig, axs = plt.subplots(nfil, ncol, figsize=(tam_panel * ncol, (tam_panel + extra) * nfil + (0.6 if titulo else 0.2)))
     axs = np.atleast_1d(axs).ravel()
     for ax in axs:
         ax.axis("off")
-    for ax, r, obj in zip(axs, resultados, objetivos):
-        img, hoja, sint = r.recorte(margen=8)
-        from .severidad import ResultadoSeveridad
-        tmp = ResultadoSeveridad(r.nombre, r.severidad, r.area_hoja_px, r.area_sintoma_px,
-                                 r.n_lesiones, r.area_media_lesion_px, imagen=img, hoja=hoja, sintoma=sint)
+    for k, (ax, r, obj) in enumerate(zip(axs, resultados, objetivos), start=1):
+        tmp = r.recortado(margen=8)
         panel = _cuadrar(imagen_procesada(tmp, estilo))
         ax.imshow(panel)
         valor = obj if (etiqueta == "nivel" and obj is not None) else r.severidad
-        ax.set_title(f"{valor:.{decimales}f} %", fontsize=13, fontweight="bold")
+        encabezado = f"{prefijo_clase}{k}: " if numerar else ""
+        ax.set_title(f"{encabezado}{valor:.{decimales}f} %", fontsize=13, fontweight="bold")
+        if componentes and r.tres_clases:
+            ax.text(0.5, -0.04, f"clorosis {r.severidad_clorosis:.{decimales}f} % · necrosis {r.severidad_necrosis:.{decimales}f} %",
+                    transform=ax.transAxes, ha="center", va="top", fontsize=9.5)
     if titulo:
         fig.suptitle(titulo, fontsize=14)
     fig.tight_layout()
@@ -242,3 +252,79 @@ def clasificar_en_escala(severidades, niveles: Sequence[float]) -> np.ndarray:
     idx = np.abs(s[:, None] - niveles[None, :]).argmin(axis=1) + 1
     idx[s <= 0] = 0
     return idx
+
+
+# ---------------------------------------------------------------------------
+# escalas con un número fijo de clases (p. ej. 9 frente a 5)
+# ---------------------------------------------------------------------------
+
+def niveles_n(sev_min: float, sev_max: float, n: int, frac_bajos: float = 0.4,
+              umbral_bajo: float = 10.0) -> list:
+    """Exactamente ``n`` niveles entre el mínimo y el máximo observados.
+
+    Una fracción ``frac_bajos`` de los niveles (redondeada) se reparte en
+    progresión geométrica por debajo de ``umbral_bajo`` (10 %), donde los
+    evaluadores cometen más error relativo; el resto se reparte en forma
+    lineal desde ``umbral_bajo`` hasta el máximo (Franceschi et al., 2020).
+
+    Ejemplo (mín. 0.6 %, máx. 49 %): n = 9 → 0.6, 1.2, 2.4, 4.9, 10, 20, 29, 39, 49;
+    n = 5 → 0.6, 2.4, 10, 30, 49.
+    """
+    if n < 2:
+        raise ValueError("n debe ser al menos 2")
+    sev_min = max(float(sev_min), 0.1)
+    sev_max = float(sev_max)
+    if sev_max <= umbral_bajo * 1.5:
+        return [_redondear(float(v)) for v in np.geomspace(sev_min, sev_max, n)]
+    n_bajos = max(1, int(round(n * frac_bajos)))
+    n_alt = n - n_bajos
+    bajos = list(np.geomspace(sev_min, umbral_bajo, n_bajos + 1)[:-1]) if sev_min < umbral_bajo else []
+    altos = list(np.linspace(umbral_bajo, sev_max, n_alt)) if n_alt > 1 else [sev_max]
+    niveles = [_redondear(float(v)) for v in bajos + altos]
+    return sorted(dict.fromkeys(niveles))
+
+
+def subescala(seleccion: pd.DataFrame, posiciones: Sequence[int] = (0, 2, 4, 6, 8),
+              col: str = "severidad") -> pd.DataFrame:
+    """Escala reducida ANIDADA en otra: toma los diagramas de las ``posiciones``
+    indicadas (en orden de severidad). Con 9 diagramas y las posiciones por
+    defecto se obtiene la escala de 5 clases con las MISMAS fotos, de modo que
+    la comparación 9 vs. 5 aísla el efecto del número de clases."""
+    t = seleccion.sort_values(col).reset_index(drop=True)
+    return t.iloc[list(posiciones)].reset_index(drop=True)
+
+
+def limites_de_clase(niveles: Sequence[float]) -> np.ndarray:
+    """Límites entre clases consecutivas = punto medio entre diagramas vecinos.
+    La clase k (1..n) va de ``limites[k-1]`` a ``limites[k]`` (0 y 100 en los extremos)."""
+    v = np.sort(np.asarray(niveles, dtype=float))
+    return np.r_[0.0, (v[:-1] + v[1:]) / 2, 100.0]
+
+
+def clase_de_severidad(severidades, niveles: Sequence[float]) -> np.ndarray:
+    """Clase verdadera (1..n) de cada severidad: el diagrama más cercano."""
+    lim = limites_de_clase(niveles)
+    s = np.clip(np.asarray(severidades, dtype=float), 0, 100)
+    return np.clip(np.searchsorted(lim, s, side="right"), 1, len(lim) - 1)
+
+
+def severidad_de_clase(clases, niveles: Sequence[float], metodo: str = "diagrama") -> np.ndarray:
+    """Convierte una clase asignada (1..n) a porcentaje para poder compararla
+    con la severidad real.
+
+    metodo:
+      * "diagrama": la severidad del diagrama de esa clase (lo que el evaluador
+        vio en la escala);
+      * "punto_medio": el punto medio del intervalo de la clase (conversión
+        clásica de escalas ordinales; Chiang et al., 2020).
+    """
+    v = np.sort(np.asarray(niveles, dtype=float))
+    c = np.asarray(clases, dtype=int)
+    if c.min() < 1 or c.max() > len(v):
+        raise ValueError(f"Las clases deben estar entre 1 y {len(v)}")
+    if metodo == "diagrama":
+        return v[c - 1]
+    lim = limites_de_clase(v)
+    if len(v) > 1:   # la última clase se cierra a media distancia del diagrama anterior, no en 100 %
+        lim[-1] = min(100.0, v[-1] + (v[-1] - v[-2]) / 2)
+    return (lim[c - 1] + lim[c]) / 2
